@@ -1,8 +1,9 @@
 # recorDS
 
 Homebrew DS/DSi pour enregistrer de l'audio avec le micro de la console, ecouter
-ses enregistrements et regler l'application. Interface tactile, 5 langues
-(Francais, English, Espanol, Italiano, Deutsch).
+ses enregistrements et regler l'application. Interface tactile sombre et
+moderne avec icones (point rouge animé pendant l'enregistrement, icônes sur
+tous les boutons), 5 langues (Francais, English, Espanol, Italiano, Deutsch).
 
 ## Fonctionnalites
 
@@ -31,6 +32,17 @@ ses enregistrements et regler l'application. Interface tactile, 5 langues
 - La police console de libnds est ASCII : les textes n'utilisent pas
   d'accents.
 
+## Interface
+
+- Theme sombre : fond bleu-nuit, textes clairs, accents colores (rouge pour
+  l'enregistrement, vert pour la lecture, jaune pour la pause...).
+- Icones dessinees dans la police console (8x8) : point rouge (rec), carre
+  (stop), barres (pause), triangle (lecture), engrenage, note de musique,
+  fleches, croix, coche, crayon, bulle, haut-parleur. Le point rouge clignote
+  pendant l'enregistrement.
+- L'icone du menu DS (`icon.bmp`, 32x32) est generee a partir d'une image
+  fournie via `tools/png2icon.py`.
+
 ## Compilation (devkitPro / devkitARM)
 
 ```bash
@@ -56,7 +68,16 @@ sont testes sur PC avec un mock de libnds :
 
 ```bash
 make -f tests/host/Makefile test
+make -f tests/host/Makefile check   # verification syntaxique de ui.c/main.c
 ```
+
+## Outils
+
+- `tools/png2icon.py` : convertit une PNG en `icon.bmp` (32x32, 8bpp,
+  BMP devkitARM, palette median-cut) — `python3 tools/png2icon.py img.png icon.bmp`.
+- `tools/make_font.py` : regenere `source/app_font_data.h` (police console
+  libnds + glyphes d'icones) depuis un checkout libnds —
+  `python3 tools/make_font.py <libnds>/source/arm9/default_font.bin source/app_font_data.h`.
 
 ## Structure
 
@@ -69,6 +90,9 @@ source/player.c       lecture WAV en streaming (double buffer SD, duree illimite
 source/settings.c     parametres persistants
 source/i18n.c         textes en 5 langues
 source/keyboard.c     claviers AZERTY / QWERTY
-source/ui.c           consoles haut/bas + boutons tactiles
+source/ui.c           theme sombre, consoles haut/bas, boutons tactiles
+source/font_icons.h   codes des glyphes d'icones
+source/app_font_data.h police console + icones (genere par tools/make_font.py)
 tests/host/           tests hote (mock libnds)
+tools/                png2icon.py, make_font.py
 ```

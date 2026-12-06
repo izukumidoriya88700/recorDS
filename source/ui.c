@@ -2,9 +2,40 @@
 #include <stdio.h>
 #include <string.h>
 #include "ui.h"
+#include "app_font_data.h"
 
 static PrintConsole top_console;
 static PrintConsole bottom_console;
+
+#define THEME_BG RGB15(1, 2, 4)
+
+/* entry 15 of each palette bank, banks 0..15 in ANSI code order
+ * (30-37 -> 0-7, 40-47 -> 8-15, 39 -> 15) */
+static const u16 theme_text[16] = {
+    RGB15(27, 28, 30),  /* 30  black    -> light          */
+    RGB15(31, 10, 12),  /* 31  red                        */
+    RGB15(8, 28, 14),   /* 32  green                      */
+    RGB15(31, 25, 6),   /* 33  yellow                     */
+    RGB15(12, 18, 31),  /* 34  blue                       */
+    RGB15(29, 12, 28),  /* 35  magenta                    */
+    RGB15(8, 25, 30),   /* 36  cyan                       */
+    RGB15(21, 23, 27),  /* 37  white    -> soft           */
+    RGB15(14, 16, 20),  /* 40  dim gray (bright black)    */
+    RGB15(31, 5, 5),    /* 41  bright red                 */
+    RGB15(10, 31, 18),  /* 42  bright green               */
+    RGB15(31, 31, 10),  /* 43  bright yellow              */
+    RGB15(16, 22, 31),  /* 44  bright blue                */
+    RGB15(31, 12, 31),  /* 45  bright magenta             */
+    RGB15(12, 31, 31),  /* 46  bright cyan                */
+    RGB15(29, 30, 31)   /* 39/47 bright white             */
+};
+
+static void apply_theme(u16* pal) {
+    for (int b = 0; b < 16; b++) {
+        pal[b * 16 + 0] = THEME_BG;
+        pal[b * 16 + 15] = theme_text[b];
+    }
+}
 
 void ui_init(void) {
     videoSetMode(MODE_0_2D);
@@ -15,6 +46,22 @@ void ui_init(void) {
     consoleInit(&bottom_console, 0, BgType_Text8bpp, BgSize_T_256x256, 4, 0, true, true);
     consoleSetWindow(&top_console, 0, 0, 32, 24);
     consoleSetWindow(&bottom_console, 0, 0, 32, 24);
+
+    ConsoleFont font;
+    font.gfx = (u16*)app_font_gfx;
+    font.pal = NULL;
+    font.numColors = 0;
+    font.bpp = 4;
+    font.asciiOffset = 0;
+    font.numChars = 128;
+    font.convertSingleColor = true;
+    consoleSelect(&top_console);
+    consoleSetFont(&top_console, &font);
+    consoleSelect(&bottom_console);
+    consoleSetFont(&bottom_console, &font);
+
+    apply_theme(BG_PALETTE);
+    apply_theme(BG_PALETTE_SUB);
 }
 
 void ui_use_top(void) {
@@ -29,22 +76,52 @@ void ui_clear(void) {
     printf("\x1b[2J");
 }
 
+void ui_color(UiColor c) {
+    printf("\x1b[%dm", c);
+}
+
 void ui_print_at(int row, int col, const char* s) {
     printf("\x1b[%d;%dH%s", row + 1, col + 1, s);
 }
 
-void ui_button(int row, int height, const char* label) {
-    ui_button_cols(row, height, 1, 30, label);
+void ui_print_at_c(int row, int col, UiColor c, const char* s) {
+    printf("\x1b[%d;%dH\x1b[%dm%s", row + 1, col + 1, c, s);
 }
 
-void ui_button_cols(int row, int height, int col_start, int col_end, const char* label) {
+static void ui_print_centered(int row, int col_start, int inner, int icon,
+                              UiColor icon_color, const char* label) {
+    int len = (int)strlen(label);
+    int total = len + (icon >= 0 ? 2 : 0);
+    if (total > inner) {
+        icon = -1;
+        total = len;
+    }
+    int pad = (inner - total) / 2;
+    if (pad < 0) pad = 0;
+    int right = inner - pad - total;
+    if (right < 0) right = 0;
+
+    printf("\x1b[%d;%dH", row + 1, col_start + 1);
+    for (int i = 0; i < pad; i++) iprintf(" ");
+    if (icon >= 0) {
+        printf("\x1b[%dm%c ", icon_color, icon);
+    }
+    printf("\x1b[%dm%s", UI_LABEL, label);
+    for (int i = 0; i < right; i++) iprintf(" ");
+}
+
+void ui_button(int row, int height, int icon, UiColor icon_color, const char* label) {
+    ui_button_cols(row, height, 1, 30, icon, icon_color, label);
+}
+
+void ui_button_cols(int row, int height, int col_start, int col_end, int icon,
+                    UiColor icon_color, const char* label) {
     if (height < 2) height = 2;
     int width = col_end - col_start + 1;
     int inner = width - 2;
-    int len = (int)strlen(label);
-    int pad = (inner - len) / 2;
-    if (pad < 0) pad = 0;
     int row_end = row + height - 1;
+
+    printf("\x1b[%dm", UI_DIM);
 
     printf("\x1b[%d;%dH+", row + 1, col_start + 1);
     for (int i = 0; i < inner; i++) iprintf("-");
@@ -52,10 +129,8 @@ void ui_button_cols(int row, int height, int col_start, int col_end, const char*
 
     for (int r = row + 1; r < row_end; r++) {
         printf("\x1b[%d;%dH|", r + 1, col_start + 1);
-        for (int i = 0; i < pad; i++) iprintf(" ");
-        if (len <= inner) iprintf("%s", label);
-        for (int i = pad + len; i < inner; i++) iprintf(" ");
-        iprintf("|");
+        ui_print_centered(r, col_start + 1, inner, icon, icon_color, label);
+        printf("\x1b[%dm|", UI_DIM);
     }
 
     printf("\x1b[%d;%dH+", row_end + 1, col_start + 1);
