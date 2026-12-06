@@ -5,6 +5,7 @@
 #include <stdlib.h>
 #include <dirent.h>
 #include <fat.h>
+#include <sys/statvfs.h>
 #include "i18n.h"
 #include "settings.h"
 #include "recorder.h"
@@ -45,6 +46,33 @@ static const char* tr(StrId id) {
     return lang->str[id];
 }
 
+static bool storage_info(u64* total, u64* avail) {
+    struct statvfs st;
+    if (statvfs("fat:/", &st) != 0) return false;
+    *total = (u64)st.f_frsize * (u64)st.f_blocks;
+    *avail = (u64)st.f_frsize * (u64)st.f_bavail;
+    return true;
+}
+
+static void fmt_size(u64 bytes, char* out, int n) {
+    if (bytes >= 1000000000ull) {
+        unsigned long long tenth = (bytes + 50000000ull) / 100000000ull;
+        snprintf(out, n, "%llu.%llu Go", tenth / 10, tenth % 10);
+    } else {
+        unsigned long long mo = (bytes + 500000ull) / 1000000ull;
+        snprintf(out, n, "%llu Mo", mo);
+    }
+}
+
+static void fmt_max_duration(u64 bytes, char* out, int n) {
+    u32 bps = settings_sample_rate() * (settings_16bit() ? 2u : 1u);
+    u64 secs = bps ? bytes / bps : 0;
+    if (secs > 359999ull) secs = 359999ull;
+    snprintf(out, n, "%02u:%02u:%02u",
+             (unsigned)(secs / 3600u), (unsigned)((secs / 60u) % 60u),
+             (unsigned)(secs % 60u));
+}
+
 static KeyboardLayout kb_layout(void) {
     return g_settings.lang == LANG_FR ? KB_AZERTY : KB_QWERTY;
 }
@@ -62,14 +90,26 @@ static void draw_menu(void) {
     } else {
         ui_print_at_c(6, 1, UI_BRIGHT_GREEN, "\001 ");
         ui_print_at_c(6, 3, UI_GREEN, tr(STR_READY));
+        u64 total, avail;
+        char ts[24], as[24], line[64];
+        if (storage_info(&total, &avail)) {
+            fmt_size(total, ts, sizeof(ts));
+            fmt_size(avail, as, sizeof(as));
+            snprintf(line, sizeof(line), "%s: %s / %s", tr(STR_SD_CARD), as, ts);
+            ui_print_at_c(10, 0, UI_DIM, line);
+            char mx[24];
+            fmt_max_duration(avail, mx, sizeof(mx));
+            snprintf(line, sizeof(line), "%s: %s", tr(STR_MAX), mx);
+            ui_print_at_c(11, 0, UI_DIM, line);
+        }
     }
 
     ui_use_bottom();
     ui_clear();
-    ui_button(2, 3, ICON_DOT_BIG, UI_BRIGHT_RED, tr(STR_RECORD));
-    ui_button(6, 3, ICON_NOTE, UI_CYAN, tr(STR_RECORDINGS));
-    ui_button(10, 3, ICON_GEAR, UI_YELLOW, tr(STR_SETTINGS));
-    ui_button(14, 3, ICON_CLOSE, UI_BRIGHT_RED, tr(STR_EXIT));
+    ui_button(3, 3, ICON_DOT_BIG, UI_BRIGHT_RED, tr(STR_RECORD));
+    ui_button(8, 3, ICON_NOTE, UI_CYAN, tr(STR_RECORDINGS));
+    ui_button(13, 3, ICON_GEAR, UI_YELLOW, tr(STR_SETTINGS));
+    ui_button(18, 3, ICON_CLOSE, UI_BRIGHT_RED, tr(STR_EXIT));
 }
 
 static void draw_rec_screen(void) {
@@ -92,14 +132,14 @@ static void draw_rec_screen(void) {
     if (recorder_state() == REC_RECORDING || recorder_state() == REC_PAUSED ||
         recorder_state() == REC_FAILED) {
         if (recorder_state() == REC_PAUSED) {
-            ui_button(3, 4, ICON_PLAY, UI_BRIGHT_GREEN, tr(STR_RESUME));
+            ui_button(6, 4, ICON_PLAY, UI_BRIGHT_GREEN, tr(STR_RESUME));
         } else {
-            ui_button(3, 4, ICON_PAUSE, UI_BRIGHT_YELLOW, tr(STR_PAUSE));
+            ui_button(6, 4, ICON_PAUSE, UI_BRIGHT_YELLOW, tr(STR_PAUSE));
         }
-        ui_button(9, 4, ICON_STOP, UI_BRIGHT_RED, tr(STR_STOP));
+        ui_button(12, 4, ICON_STOP, UI_BRIGHT_RED, tr(STR_STOP));
     } else {
-        ui_button(3, 6, ICON_DOT_BIG, UI_BRIGHT_RED, "REC");
-        ui_button(18, 3, ICON_BACK, UI_DIM, tr(STR_BACK));
+        ui_button(4, 6, ICON_DOT_BIG, UI_BRIGHT_RED, "REC");
+        ui_button(16, 3, ICON_BACK, UI_DIM, tr(STR_BACK));
     }
 }
 
@@ -124,6 +164,20 @@ static void update_rec_info(void) {
     ui_print_at_c(6, 0, UI_TEXT, line);
     snprintf(line, sizeof(line), "%u ko", (unsigned)ko);
     ui_print_at_c(6, 8, UI_DIM, line);
+    if ((g_frames - 1) % 30 == 0) {
+        u64 total, avail;
+        ui_print_at(8, 0, "                                ");
+        ui_print_at(9, 0, "                                ");
+        if (storage_info(&total, &avail)) {
+            char as[24], mx[24];
+            fmt_size(avail, as, sizeof(as));
+            snprintf(line, sizeof(line), "%s: %s", tr(STR_FREE), as);
+            ui_print_at_c(8, 0, UI_DIM, line);
+            fmt_max_duration(avail, mx, sizeof(mx));
+            snprintf(line, sizeof(line), "%s: %s", tr(STR_MAX), mx);
+            ui_print_at_c(9, 0, UI_DIM, line);
+        }
+    }
 }
 
 static void scan_files(void) {
@@ -319,20 +373,20 @@ static void start_recording(void) {
 static void handle_rec_touch(int px, int py) {
     RecState st = recorder_state();
     if (st == REC_RECORDING || st == REC_PAUSED || st == REC_FAILED) {
-        if (ui_touch_hits(px, py, 3, 4)) {
+        if (ui_touch_hits(px, py, 6, 4)) {
             if (st == REC_RECORDING) {
                 recorder_pause();
             } else if (st == REC_PAUSED) {
                 recorder_resume();
             }
             draw_rec_screen();
-        } else if (ui_touch_hits(px, py, 9, 4)) {
+        } else if (ui_touch_hits(px, py, 12, 4)) {
             finalize_recording();
         }
     } else if (st == REC_IDLE) {
-        if (ui_touch_hits(px, py, 3, 6)) {
+        if (ui_touch_hits(px, py, 4, 6)) {
             start_recording();
-        } else if (ui_touch_hits(px, py, 18, 3)) {
+        } else if (ui_touch_hits(px, py, 16, 3)) {
             state = ST_MENU;
             draw_menu();
         }
@@ -486,19 +540,19 @@ static void handle_name_touch(int px, int py) {
 
 static void handle_menu_touch(int px, int py) {
     if (!sd_ok) return;
-    if (ui_touch_hits(px, py, 2, 3)) {
+    if (ui_touch_hits(px, py, 3, 3)) {
         state = ST_REC;
         draw_rec_screen();
-    } else if (ui_touch_hits(px, py, 6, 3)) {
+    } else if (ui_touch_hits(px, py, 8, 3)) {
         player_stop();
         playing_idx = -1;
         scan_files();
         state = ST_LIST;
         draw_list();
-    } else if (ui_touch_hits(px, py, 10, 3)) {
+    } else if (ui_touch_hits(px, py, 13, 3)) {
         state = ST_SETTINGS;
         draw_settings();
-    } else if (ui_touch_hits(px, py, 14, 3)) {
+    } else if (ui_touch_hits(px, py, 18, 3)) {
         quit_requested = true;
     }
 }

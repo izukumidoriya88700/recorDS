@@ -46,7 +46,10 @@ static const Language languages[LANG_COUNT] = {
             "moyen",
             "haut",
             "WAV 8 bits",
-            "WAV 16 bits"
+            "WAV 16 bits",
+            "Carte SD",
+            "Libre",
+            "Max"
         }
     },
     /* EN */
@@ -94,7 +97,10 @@ static const Language languages[LANG_COUNT] = {
             "medium",
             "high",
             "WAV 8-bit",
-            "WAV 16-bit"
+            "WAV 16-bit",
+            "SD card",
+            "Free",
+            "Max"
         }
     },
     /* ES */
@@ -142,7 +148,10 @@ static const Language languages[LANG_COUNT] = {
             "media",
             "alta",
             "WAV 8 bits",
-            "WAV 16 bits"
+            "WAV 16 bits",
+            "Tarjeta SD",
+            "Libre",
+            "Max"
         }
     },
     /* IT */
@@ -190,7 +199,10 @@ static const Language languages[LANG_COUNT] = {
             "media",
             "alta",
             "WAV 8 bit",
-            "WAV 16 bit"
+            "WAV 16 bit",
+            "Scheda SD",
+            "Libero",
+            "Max"
         }
     },
     /* DE */
@@ -238,7 +250,10 @@ static const Language languages[LANG_COUNT] = {
             "mittel",
             "hoch",
             "WAV 8 Bit",
-            "WAV 16 Bit"
+            "WAV 16 Bit",
+            "SD-Karte",
+            "Frei",
+            "Max"
         }
     }
 };

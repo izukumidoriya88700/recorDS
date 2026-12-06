@@ -53,6 +53,9 @@ typedef enum {
     STR_Q_HIGH,
     STR_FMT8,
     STR_FMT16,
+    STR_SD_CARD,
+    STR_FREE,
+    STR_MAX,
     STR_COUNT
 } StrId;
 
