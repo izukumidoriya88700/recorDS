@@ -10,7 +10,9 @@ ses enregistrements et regler l'application. Interface tactile, 5 langues
   **Pause/Reprendre** et **Arret**, avec chronometre et taille en direct.
 - **Enregistrements** : liste des fichiers du dossier `/recorDS/recordings`,
   touchez un fichier pour l'ecouter (touchez a nouveau pour arreter),
-  pagination si la liste est longue.
+  pagination si la liste est longue. La lecture est **streamee depuis la
+  carte SD** : un enregistrement de plusieurs heures se ecoute en entier
+  (position `mm:ss / mm:ss` affichee en direct).
 - **Parametres** (sauvegardes dans `/recorDS/settings.cfg`) :
   - **Format** : WAV 8 bits ou WAV 16 bits ;
   - **Qualite** : bas (8000 Hz), moyen (16000 Hz), haut (22050 Hz) ;
@@ -63,7 +65,7 @@ Makefile              build devkitARM (cible recorDS.nds)
 icon.bmp              icone 32x32 8bpp du menu DS
 source/main.c         machine a etats et ecrans tactiles
 source/recorder.c     micro -> WAV streame (double buffer + flush SD)
-source/player.c       lecture WAV (downmix stereo, limite 2 Mo)
+source/player.c       lecture WAV en streaming (double buffer SD, duree illimitee)
 source/settings.c     parametres persistants
 source/i18n.c         textes en 5 langues
 source/keyboard.c     claviers AZERTY / QWERTY

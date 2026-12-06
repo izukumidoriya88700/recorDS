@@ -145,7 +145,7 @@ static void draw_list(void) {
     if (player_is_playing() && playing_idx >= 0 && playing_idx < n_files) {
         ui_print_at(4, 0, tr(STR_PLAYING));
         ui_print_at(5, 0, files[playing_idx]);
-        ui_print_at(7, 0, tr(STR_STOP_PLAY));
+        ui_print_at(9, 0, tr(STR_STOP_PLAY));
     } else if (n_files == 0) {
         ui_print_at(4, 0, tr(STR_LIST_EMPTY));
     } else {
@@ -300,6 +300,26 @@ static void handle_rec_touch(int px, int py) {
             draw_menu();
         }
     }
+}
+
+static void update_list_playback(void) {
+    static bool was_playing = false;
+    bool playing = player_is_playing() && playing_idx >= 0;
+    if (playing) {
+        char line[40];
+        u32 p = player_position_ms() / 1000u;
+        u32 d = player_duration_ms() / 1000u;
+        snprintf(line, sizeof(line), "%02u:%02u / %02u:%02u",
+                 (unsigned)(p / 60u), (unsigned)(p % 60u),
+                 (unsigned)(d / 60u), (unsigned)(d % 60u));
+        ui_use_top();
+        ui_print_at(7, 0, "                               ");
+        ui_print_at(7, 0, line);
+    }
+    if (was_playing && !playing) {
+        draw_list();
+    }
+    was_playing = playing;
 }
 
 static void handle_list_touch(int px, int py) {
@@ -471,7 +491,9 @@ int main(void) {
         u32 keys = keysDown();
 
         recorder_poll();
+        player_poll();
         update_rec_info();
+        if (state == ST_LIST) update_list_playback();
 
         if ((keys & KEY_START) && state == ST_MENU && recorder_state() == REC_IDLE) break;
 

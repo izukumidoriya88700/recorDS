@@ -32,6 +32,8 @@ int mock_play_count = 0;
 int mock_play_format = -1;
 u32 mock_play_size = 0;
 u32 mock_play_rate = 0;
+u16 mock_timer0_data = 0;
+static int mock_timer_running = 0;
 
 int soundMicRecord(void* buffer, u32 bufferLength, MicFormat format, int freq, MicCallback callback) {
     (void)buffer;
@@ -67,6 +69,23 @@ void DC_InvalidateRange(const void* addr, u32 size) {
 
 void dmaCopy(const void* src, void* dst, u32 size) {
     memcpy(dst, src, size);
+}
+
+void timerStart(int timer, ClockDivider divider, u16 ticks, VoidFn callback) {
+    (void)timer; (void)divider; (void)ticks; (void)callback;
+    mock_timer0_data = 0;
+    mock_timer_running = 1;
+}
+
+u16 timerStop(int timer) {
+    (void)timer;
+    mock_timer_running = 0;
+    return 0;
+}
+
+/* advance the fake hardware timer by n ticks (32728 ticks/s like the DS) */
+static void advance_ticks(u32 n) {
+    mock_timer0_data = (u16)(mock_timer0_data + (u16)n);
 }
 
 static void feed(const void* data, int len) {
@@ -295,13 +314,36 @@ static void test_recorder(void) {
     CHECK(ok);
     fclose(f);
 
-    /* playback of the produced file */
+    /* streaming playback of the produced file */
+    mock_play_count = 0;
     CHECK(player_play(path));
+    CHECK(player_is_playing());
     CHECK(mock_play_count == 1);
-    CHECK(mock_play_size == 16500);
+    CHECK(mock_play_size == 16000);   /* first chunk: 8000 frames */
     CHECK(mock_play_rate == rate);
     CHECK(mock_play_format == (int)SoundFormat_16Bit);
-    CHECK(player_is_playing());
+    CHECK(player_duration_ms() == 515); /* 8250 frames */
+
+    advance_ticks(500);
+    player_poll();
+    CHECK(player_position_ms() > 0);
+    CHECK(player_position_ms() < 515);
+
+    /* run until the second chunk starts */
+    int guard = 0;
+    while (mock_play_count == 1 && guard++ < 200) {
+        advance_ticks(500);
+        player_poll();
+    }
+    CHECK(mock_play_count == 2);
+    CHECK(mock_play_size == 500);     /* remaining 250 frames */
+
+    /* playback must stop by itself at end of file */
+    while (player_is_playing() && guard++ < 400) {
+        advance_ticks(500);
+        player_poll();
+    }
+    CHECK(!player_is_playing());
     player_stop();
     CHECK(!player_is_playing());
 
@@ -332,10 +374,18 @@ static void test_recorder_8bit(void) {
     CHECK(rd32f(f, 40) == 400);
     fclose(f);
 
+    mock_play_count = 0;
     CHECK(player_play(path));
     CHECK(mock_play_format == (int)SoundFormat_8Bit);
     CHECK(mock_play_size == 400);
     CHECK(mock_play_rate == rate);
+    CHECK(player_duration_ms() == 50);
+    int guard = 0;
+    while (player_is_playing() && guard++ < 100) {
+        advance_ticks(500);
+        player_poll();
+    }
+    CHECK(!player_is_playing());
     player_stop();
     remove(path);
 }
@@ -373,6 +423,13 @@ static void test_player_stereo(void) {
     CHECK(mock_play_size == 2000);
     CHECK(mock_play_rate == 8000);
     CHECK(mock_play_format == (int)SoundFormat_16Bit);
+    CHECK(player_duration_ms() == 125);
+    int guard = 0;
+    while (player_is_playing() && guard++ < 100) {
+        advance_ticks(500);
+        player_poll();
+    }
+    CHECK(!player_is_playing());
     player_stop();
     remove(path);
 }
