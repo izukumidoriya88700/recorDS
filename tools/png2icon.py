@@ -15,6 +15,8 @@ def read_png(path):
     pos = 8
     ihdr = None
     idat = b''
+    plte = None
+    trns = None
     while pos < len(data):
         length, ctype = struct.unpack('>I4s', data[pos:pos + 8])
         chunk = data[pos + 8:pos + 8 + length]
@@ -22,16 +24,29 @@ def read_png(path):
             ihdr = struct.unpack('>IIBBBBB', chunk)
         elif ctype == b'IDAT':
             idat += chunk
+        elif ctype == b'PLTE':
+            plte = [tuple(chunk[i:i + 3]) for i in range(0, len(chunk), 3)]
+        elif ctype == b'tRNS':
+            trns = {i: chunk[i] for i in range(len(chunk))}
         elif ctype == b'IEND':
             break
         pos += 12 + length
     w, h, depth, ctype, comp, filt, interlace = ihdr
-    if depth not in (8, 16) or interlace != 0:
+    if ctype == 3:
+        if depth not in (1, 2, 4, 8) or interlace != 0:
+            raise SystemExit('unsupported palette PNG (need 1/2/4/8-bit, non-interlaced)')
+        if plte is None:
+            raise SystemExit('palette PNG without PLTE chunk')
+    elif depth not in (8, 16) or interlace != 0:
         raise SystemExit('unsupported PNG (need 8/16-bit, non-interlaced)')
     raw = zlib.decompress(idat)
     channels = {0: 1, 2: 3, 3: 1, 4: 2, 6: 4}[ctype]
-    bpp = channels * depth // 8
-    stride = w * bpp
+    if ctype == 3:
+        bpp = 1
+        stride = (w * depth + 7) // 8
+    else:
+        bpp = channels * depth // 8
+        stride = w * bpp
 
     def paeth(a, b, c):
         p = a + b - c
@@ -69,6 +84,16 @@ def read_png(path):
     for y in range(h):
         row = out[y * stride:(y + 1) * stride]
         for x in range(w):
+            if ctype == 3:
+                if depth == 8:
+                    idx = row[x]
+                else:
+                    bit = x * depth
+                    idx = (row[bit >> 3] >> (8 - depth - (bit & 7))) & ((1 << depth) - 1)
+                r, g, b = plte[idx] if idx < len(plte) else (0, 0, 0)
+                a = trns[idx] if trns is not None and idx in trns else 255
+                pixels.append((r, g, b, a))
+                continue
             px = row[x * bpp:(x + 1) * bpp]
             if depth == 16:
                 px = px[::2]
@@ -78,8 +103,6 @@ def read_png(path):
             elif ctype == 2:
                 r, g, b = px[0], px[1], px[2]
                 a = 255
-            elif ctype == 3:
-                raise SystemExit('palette PNG: decode PLTE/tRNS (not supported)')
             elif ctype == 4:
                 r = g = b = px[0]
                 a = px[1]
