@@ -4,24 +4,31 @@
 #include <string.h>
 #include "player.h"
 
-/* Streaming WAV player: reads the file chunk by chunk from the SD card and
- * refeeds the sound hardware, so playback length is not limited by RAM.
+/* Streaming WAV player: a single looping sound channel plays a ring buffer
+ * that is refilled in place from the SD card behind the play head, so
+ * playback length is not limited by RAM and there are no channel
+ * restarts (the old kill/restart scheme clicked at every chunk boundary
+ * and dropped audio when a VBlank poll was late).
  *
  * Sync: the ARM7 sets the channel timer to (u16)(-0x1000000/freq) (libnds
  * SOUND_FREQ), so the real channel rate is (BUS_CLOCK/2)/X with X the reload.
  * A free-running ARM9 timer at BUS_CLOCK/1024 ticks at exactly 512/X samples
  * of the channel per tick (same base clock), which gives sample-exact
- * scheduling without any refresh-rate guesswork. */
+ * scheduling without any refresh-rate guesswork.
+ *
+ * Cache: the ARM9 fills the ring through its data cache while the ARM7
+ * fetches samples with DMA from physical memory, so every refill ends
+ * with DC_FlushRange or the hardware would play stale bytes (crackling). */
 
-#define STREAM_BUF_BYTES (32u * 1024u)
-#define STREAM_MIN_CHUNK 8192u
-#define STREAM_MAX_CHUNK STREAM_BUF_BYTES
+#define RING_BYTES      (64u * 1024u)
+#define CHUNK_MIN_BYTES 8192u
+#define CHUNK_MAX_BYTES (32u * 1024u)
 
 static FILE* stream_file = NULL;
-static u8* stream_buf[2] = { NULL, NULL };
-static u32 chunk_frames[2];
-static bool chunk_final[2];
-static u32 full_chunk_raw;
+static u8* ring_buf = NULL;
+static u32 ring_samples;
+static u32 ring_bytes;
+static u32 chunk_frames_max;
 static u32 raw_frame;
 static u32 mono_frame;
 static u32 stream_rate;
@@ -30,7 +37,8 @@ static SoundFormat stream_fmt;
 
 static int stream_channel = -1;
 static int stream_active;
-static u64 samples_target;
+static int stream_eof;
+static u64 filled_upto;
 static u64 total_samples;
 static u64 consumed_samples;
 
@@ -65,32 +73,44 @@ static void ticks_end(void) {
     timerStop(0);
 }
 
-static void load_chunk(int idx) {
-    chunk_frames[idx] = 0;
-    chunk_final[idx] = true;
-    if (!stream_file) return;
-    u32 got = (u32)fread(stream_buf[idx], 1, full_chunk_raw, stream_file);
+/* Read at most one chunk of file data into the free region of the ring,
+ * downmix stereo to mono in place and flush the cache so the ARM7 DMA
+ * sees the new bytes. Returns true when something was written. */
+static bool fill_ring(void) {
+    if (stream_eof || !stream_file || !ring_buf) return false;
+
+    u32 guard = stream_rate / 30u;
+    if (filled_upto - consumed_samples + guard + 1u >= ring_samples) return false;
+
+    u32 free_frames = ring_samples - (u32)(filled_upto - consumed_samples) - guard;
+    u32 write_off = (u32)(filled_upto % ring_samples);
+    u32 contig = ring_samples - write_off;
+    u32 frames = chunk_frames_max;
+    if (frames > free_frames) frames = free_frames;
+    if (frames > contig) frames = contig;
+    if (frames == 0) return false;
+
+    u8* dst = ring_buf + write_off * mono_frame;
+    u32 want = frames * raw_frame;
+    u32 got = (u32)fread(dst, 1, want, stream_file);
     got -= got % raw_frame;
-    if (got == 0) return;
-    u32 frames = got / raw_frame;
+    if (got == 0) {
+        stream_eof = 1;
+        return false;
+    }
+    u32 got_frames = got / raw_frame;
     if (raw_frame != mono_frame) {
         if (mono_frame == 1) {
-            u8* p = stream_buf[idx];
-            for (u32 j = 0; j < frames; j++) p[j] = p[j * 2];
+            for (u32 j = 0; j < got_frames; j++) dst[j] = dst[j * 2];
         } else {
-            u16* p = (u16*)stream_buf[idx];
-            for (u32 j = 0; j < frames; j++) p[j] = p[j * 2];
+            u16* p = (u16*)dst;
+            for (u32 j = 0; j < got_frames; j++) p[j] = p[j * 2];
         }
     }
-    chunk_frames[idx] = frames;
-    chunk_final[idx] = got < full_chunk_raw;
-}
-
-static bool start_chunk(int idx) {
-    u32 bytes = chunk_frames[idx] * mono_frame;
-    stream_channel = soundPlaySample(stream_buf[idx], stream_fmt, bytes,
-                                     (u16)stream_rate, 127, 64, false, 0);
-    return stream_channel >= 0;
+    DC_FlushRange(dst, got_frames * mono_frame);
+    filled_upto += got_frames;
+    if (got < want) stream_eof = 1;
+    return true;
 }
 
 void player_stop(void) {
@@ -98,18 +118,18 @@ void player_stop(void) {
         soundKill(stream_channel);
         stream_channel = -1;
     }
+    stream_active = 0;
     ticks_end();
-    for (int i = 0; i < 2; i++) {
-        if (stream_buf[i]) {
-            free(stream_buf[i]);
-            stream_buf[i] = NULL;
-        }
+    if (ring_buf) {
+        free(ring_buf);
+        ring_buf = NULL;
     }
     if (stream_file) {
         fclose(stream_file);
         stream_file = NULL;
     }
-    samples_target = 0;
+    stream_eof = 0;
+    filled_upto = 0;
     total_samples = 0;
     consumed_samples = 0;
 }
@@ -166,71 +186,60 @@ bool player_play(const char* path) {
     if (stream_timer_x == 0) stream_timer_x = 1;
     total_samples = data_size / raw_frame;
 
-    full_chunk_raw = rate * raw_frame / 2u;
-    if (full_chunk_raw < STREAM_MIN_CHUNK) full_chunk_raw = STREAM_MIN_CHUNK;
-    if (full_chunk_raw > STREAM_MAX_CHUNK) full_chunk_raw = STREAM_MAX_CHUNK;
-    full_chunk_raw -= full_chunk_raw % raw_frame;
+    ring_samples = RING_BYTES / mono_frame;
+    ring_bytes = ring_samples * mono_frame;
 
-    for (int i = 0; i < 2; i++) {
-        stream_buf[i] = (u8*)malloc(STREAM_BUF_BYTES);
-        if (!stream_buf[i]) {
-            fclose(f);
-            player_stop();
-            return false;
-        }
+    chunk_frames_max = rate * raw_frame / 2u;
+    if (chunk_frames_max < CHUNK_MIN_BYTES) chunk_frames_max = CHUNK_MIN_BYTES;
+    if (chunk_frames_max > CHUNK_MAX_BYTES) chunk_frames_max = CHUNK_MAX_BYTES;
+    chunk_frames_max /= raw_frame;
+    if (chunk_frames_max == 0) chunk_frames_max = 1;
+    if (chunk_frames_max > ring_samples) chunk_frames_max = ring_samples;
+
+    ring_buf = (u8*)malloc(RING_BYTES);
+    if (!ring_buf) {
+        fclose(f);
+        return false;
     }
-    stream_file = f;
+    memset(ring_buf, bits == 8 ? 0x80 : 0x00, RING_BYTES);
 
-    load_chunk(0);
-    if (chunk_frames[0] == 0) {
+    stream_file = f;
+    stream_eof = 0;
+    filled_upto = 0;
+    consumed_samples = 0;
+
+    while (fill_ring()) {}
+    if (filled_upto == 0) {
         player_stop();
         return false;
     }
-    load_chunk(1);
 
     ticks_begin();
-    if (!start_chunk(0)) {
+    DC_FlushRange(ring_buf, ring_bytes);
+    stream_channel = soundPlaySample(ring_buf, stream_fmt, ring_bytes,
+                                     (u16)stream_rate, 127, 64, true, 0);
+    if (stream_channel < 0) {
         player_stop();
         return false;
     }
-    stream_active = 0;
-    samples_target = chunk_frames[0];
+    stream_active = 1;
     return true;
 }
 
 void player_poll(void) {
-    if (stream_channel < 0) return;
+    if (!stream_active) return;
     ticks_poll();
     consumed_samples = tm_acc * 512u / stream_timer_x;
 
-    u64 margin = stream_rate / 60u;
-    u64 kill_at = samples_target;
-    if (samples_target > margin && !chunk_final[stream_active]) {
-        kill_at = samples_target - margin;
-    }
-    if (consumed_samples < kill_at) return;
+    while (fill_ring()) {}
 
-    if (chunk_final[stream_active]) {
+    if (stream_eof && consumed_samples >= filled_upto) {
         player_stop();
-        return;
     }
-    int nxt = stream_active ^ 1;
-    if (chunk_frames[nxt] == 0) {
-        player_stop();
-        return;
-    }
-    soundKill(stream_channel);
-    if (!start_chunk(nxt)) {
-        player_stop();
-        return;
-    }
-    stream_active = nxt;
-    samples_target += chunk_frames[nxt];
-    load_chunk(nxt ^ 1);
 }
 
 bool player_is_playing(void) {
-    return stream_channel >= 0;
+    return stream_active;
 }
 
 u32 player_position_ms(void) {

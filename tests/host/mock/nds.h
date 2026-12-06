@@ -36,6 +36,8 @@ extern int mock_play_count;
 extern int mock_play_format;
 extern u32  mock_play_size;
 extern u32  mock_play_rate;
+extern int mock_play_loop;
+extern int mock_flush_count;
 extern u16  mock_timer0_data;
 
 int soundMicRecord(void* buffer, u32 bufferLength, MicFormat format, int freq, MicCallback callback);
@@ -43,6 +45,7 @@ void soundMicOff(void);
 int soundPlaySample(const void* data, SoundFormat format, u32 dataSize, u16 freq, u8 volume, u8 pan, bool loop, u16 loopPoint);
 void soundKill(int soundId);
 void DC_InvalidateRange(const void* addr, u32 size);
+void DC_FlushRange(const void* addr, u32 size);
 void dmaCopy(const void* src, void* dst, u32 size);
 void timerStart(int timer, ClockDivider divider, u16 ticks, VoidFn callback);
 u16 timerStop(int timer);

@@ -32,6 +32,8 @@ int mock_play_count = 0;
 int mock_play_format = -1;
 u32 mock_play_size = 0;
 u32 mock_play_rate = 0;
+int mock_play_loop = 0;
+int mock_flush_count = 0;
 u16 mock_timer0_data = 0;
 static int mock_timer_running = 0;
 
@@ -51,11 +53,12 @@ void soundMicOff(void) {
 
 int soundPlaySample(const void* data, SoundFormat format, u32 dataSize, u16 freq,
                     u8 volume, u8 pan, bool loop, u16 loopPoint) {
-    (void)data; (void)volume; (void)pan; (void)loop; (void)loopPoint;
+    (void)data; (void)volume; (void)pan; (void)loopPoint;
     mock_play_count++;
     mock_play_format = (int)format;
     mock_play_size = dataSize;
     mock_play_rate = freq;
+    mock_play_loop = loop ? 1 : 0;
     return 0;
 }
 
@@ -65,6 +68,11 @@ void soundKill(int soundId) {
 
 void DC_InvalidateRange(const void* addr, u32 size) {
     (void)addr; (void)size;
+}
+
+void DC_FlushRange(const void* addr, u32 size) {
+    (void)addr; (void)size;
+    mock_flush_count++;
 }
 
 void dmaCopy(const void* src, void* dst, u32 size) {
@@ -314,31 +322,28 @@ static void test_recorder(void) {
     CHECK(ok);
     fclose(f);
 
-    /* streaming playback of the produced file */
+    /* streaming playback of the produced file: one looping channel over
+     * a 64KB ring buffer, cache flushed for the ARM7 */
     mock_play_count = 0;
+    mock_flush_count = 0;
     CHECK(player_play(path));
     CHECK(player_is_playing());
     CHECK(mock_play_count == 1);
-    CHECK(mock_play_size == 16000);   /* first chunk: 8000 frames */
+    CHECK(mock_play_loop == 1);
+    CHECK(mock_play_size == 65536);
+    CHECK(mock_flush_count > 0);
     CHECK(mock_play_rate == rate);
     CHECK(mock_play_format == (int)SoundFormat_16Bit);
     CHECK(player_duration_ms() == 515); /* 8250 frames */
 
     advance_ticks(500);
     player_poll();
+    CHECK(player_is_playing());
     CHECK(player_position_ms() > 0);
     CHECK(player_position_ms() < 515);
 
-    /* run until the second chunk starts */
-    int guard = 0;
-    while (mock_play_count == 1 && guard++ < 200) {
-        advance_ticks(500);
-        player_poll();
-    }
-    CHECK(mock_play_count == 2);
-    CHECK(mock_play_size == 500);     /* remaining 250 frames */
-
     /* playback must stop by itself at end of file */
+    int guard = 0;
     while (player_is_playing() && guard++ < 400) {
         advance_ticks(500);
         player_poll();
@@ -377,7 +382,7 @@ static void test_recorder_8bit(void) {
     mock_play_count = 0;
     CHECK(player_play(path));
     CHECK(mock_play_format == (int)SoundFormat_8Bit);
-    CHECK(mock_play_size == 400);
+    CHECK(mock_play_size == 65536);
     CHECK(mock_play_rate == rate);
     CHECK(player_duration_ms() == 50);
     int guard = 0;
@@ -420,7 +425,7 @@ static void test_player_stereo(void) {
     CHECK(player_play(path));
     CHECK(mock_play_count == 1);
     /* stereo is downmixed to mono: left channel only */
-    CHECK(mock_play_size == 2000);
+    CHECK(mock_play_size == 65536);
     CHECK(mock_play_rate == 8000);
     CHECK(mock_play_format == (int)SoundFormat_16Bit);
     CHECK(player_duration_ms() == 125);
