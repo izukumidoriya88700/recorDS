@@ -158,6 +158,49 @@ static void test_settings(void) {
     CHECK(g_settings.lang == LANG_DE);
     CHECK(g_settings.counter == 42);
 
+    /* atomic save: no .tmp leftover, and the saved file reloads */
+    CHECK(settings_save());
+    {
+        char tmpchk[300];
+        FILE* tf;
+        snprintf(tmpchk, sizeof(tmpchk), SETTINGS_FILE ".tmp");
+        tf = fopen(tmpchk, "rb");
+        CHECK(tf == NULL);
+        if (tf) fclose(tf);
+    }
+    g_settings.quality = Q_LOW;
+    CHECK(settings_load());
+    CHECK(g_settings.quality == Q_HIGH);
+
+    /* a corrupt primary file must be ignored in favor of the legacy file */
+    {
+        FILE* sf = fopen(SETTINGS_FILE, "w");
+        CHECK(sf != NULL);
+        if (sf) {
+            fputs("garbage!!!\n", sf);
+            fclose(sf);
+        }
+        sf = fopen(LEGACY_SETTINGS_FILE, "w");
+        CHECK(sf != NULL);
+        if (sf) {
+            fprintf(sf, "format=%d\n", (int)FMT_WAV8);
+            fprintf(sf, "quality=%d\n", (int)Q_HIGH);
+            fprintf(sf, "counter=9\n");
+            fclose(sf);
+        }
+    }
+    g_settings.format = FMT_WAV16;
+    g_settings.quality = Q_LOW;
+    g_settings.counter = 0;
+    CHECK(settings_load());
+    CHECK(g_settings.format == FMT_WAV8);
+    CHECK(g_settings.quality == Q_HIGH);
+    CHECK(g_settings.counter == 9);
+    remove(SETTINGS_FILE);
+    remove(LEGACY_SETTINGS_FILE);
+
+    settings_defaults();
+
     rm_rf_records();
     g_settings.counter = 0;
     CHECK(settings_next_number() == 1);

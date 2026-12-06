@@ -22,36 +22,71 @@ void settings_defaults(void) {
     g_settings.counter = 0;
 }
 
-bool settings_load(void) {
-    FILE* f = fopen(SETTINGS_FILE, "r");
-    if (!f) f = fopen(LEGACY_SETTINGS_FILE, "r");
-    if (!f) return false;
+/* Parse one settings file into s. Returns the number of recognized keys. */
+static int parse_settings_file(const char* path, Settings* s) {
+    FILE* f = fopen(path, "r");
+    if (!f) return 0;
     char line[64];
-    Settings s = g_settings;
+    int recognized = 0;
+    int v;
     while (fgets(line, sizeof(line), f)) {
-        int v;
-        if (sscanf(line, "format=%d", &v) == 1 && v >= 0 && v < FORMAT_COUNT) s.format = (AudioFormat)v;
-        else if (sscanf(line, "quality=%d", &v) == 1 && v >= 0 && v < QUALITY_COUNT) s.quality = (Quality)v;
-        else if (sscanf(line, "naming=%d", &v) == 1 && v >= 0 && v < NAMING_COUNT) s.naming = (NamingMode)v;
-        else if (sscanf(line, "lang=%d", &v) == 1 && v >= 0 && v < LANG_COUNT) s.lang = v;
-        else if (sscanf(line, "counter=%d", &v) == 1 && v >= 0) s.counter = (u32)v;
+        if (sscanf(line, "format=%d", &v) == 1 && v >= 0 && v < FORMAT_COUNT) {
+            s->format = (AudioFormat)v;
+            recognized++;
+        } else if (sscanf(line, "quality=%d", &v) == 1 && v >= 0 && v < QUALITY_COUNT) {
+            s->quality = (Quality)v;
+            recognized++;
+        } else if (sscanf(line, "naming=%d", &v) == 1 && v >= 0 && v < NAMING_COUNT) {
+            s->naming = (NamingMode)v;
+            recognized++;
+        } else if (sscanf(line, "lang=%d", &v) == 1 && v >= 0 && v < LANG_COUNT) {
+            s->lang = v;
+            recognized++;
+        } else if (sscanf(line, "counter=%d", &v) == 1 && v >= 0) {
+            s->counter = (u32)v;
+            recognized++;
+        }
     }
     fclose(f);
-    g_settings = s;
+    return recognized;
+}
+
+bool settings_load(void) {
+    const char* const paths[2] = { SETTINGS_FILE, LEGACY_SETTINGS_FILE };
+    for (int i = 0; i < 2; i++) {
+        Settings s = g_settings;
+        if (parse_settings_file(paths[i], &s) > 0) {
+            g_settings = s;
+            return true;
+        }
+    }
+    return false;
+}
+
+/* Atomic write: fill a .tmp file first, then swap it into place, so a
+ * power-off mid-write can never leave a truncated settings file. */
+static bool write_settings_file(const char* path) {
+    char tmp[300];
+    snprintf(tmp, sizeof(tmp), "%s.tmp", path);
+    FILE* f = fopen(tmp, "w");
+    if (!f) return false;
+    bool ok = fprintf(f, "format=%d\n", (int)g_settings.format) > 0
+           && fprintf(f, "quality=%d\n", (int)g_settings.quality) > 0
+           && fprintf(f, "naming=%d\n", (int)g_settings.naming) > 0
+           && fprintf(f, "lang=%d\n", g_settings.lang) > 0
+           && fprintf(f, "counter=%u\n", (unsigned)g_settings.counter) > 0;
+    if (fclose(f) != 0) ok = false;
+    if (!ok || rename(tmp, path) != 0) {
+        remove(tmp);
+        return false;
+    }
     return true;
 }
 
 bool settings_save(void) {
     settings_ensure_dirs();
-    FILE* f = fopen(SETTINGS_FILE, "w");
-    if (!f) return false;
-    fprintf(f, "format=%d\n", (int)g_settings.format);
-    fprintf(f, "quality=%d\n", (int)g_settings.quality);
-    fprintf(f, "naming=%d\n", (int)g_settings.naming);
-    fprintf(f, "lang=%d\n", g_settings.lang);
-    fprintf(f, "counter=%u\n", (unsigned)g_settings.counter);
-    fclose(f);
-    return true;
+    if (write_settings_file(SETTINGS_FILE)) return true;
+    return write_settings_file(LEGACY_SETTINGS_FILE);
 }
 
 u32 settings_sample_rate(void) {

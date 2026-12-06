@@ -608,5 +608,6 @@ int main(void) {
 
     if (recorder_state() != REC_IDLE) recorder_stop();
     player_stop();
+    settings_save();
     return 0;
 }
