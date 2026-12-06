@@ -68,7 +68,7 @@ void videoSetModeSub(u32 mode);
 void vramSetBankA(int bank);
 void vramSetBankC(int bank);
 
-typedef enum { BgType_Text8bpp = 1 } BgType;
+typedef enum { BgType_Text4bpp = 0, BgType_Text8bpp = 1 } BgType;
 typedef enum { BgSize_T_256x256 = 0 } BgSize;
 
 typedef struct ConsoleFont {

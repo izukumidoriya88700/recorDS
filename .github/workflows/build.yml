@@ -32,3 +32,30 @@ jobs:
           name: recorDS.nds
           path: recorDS.nds
           if-no-files-found: error
+
+  publish-nds:
+    if: github.ref == 'refs/heads/main'
+    needs: [host-tests, build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/download-artifact@v4
+        with:
+          name: recorDS.nds
+          path: artifact
+      - name: Commit recorDS.nds to main
+        run: |
+          if ! cmp -s artifact/recorDS.nds recorDS.nds; then
+            cp artifact/recorDS.nds recorDS.nds
+            git config user.name "github-actions"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add recorDS.nds
+            git commit -m "Update recorDS.nds [skip ci]"
+            git push
+          else
+            echo "recorDS.nds already up to date"
+          fi

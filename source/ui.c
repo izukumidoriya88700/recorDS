@@ -42,8 +42,8 @@ void ui_init(void) {
     videoSetModeSub(MODE_0_2D);
     vramSetBankA(VRAM_A_MAIN_BG);
     vramSetBankC(VRAM_C_SUB_BG);
-    consoleInit(&top_console, 0, BgType_Text8bpp, BgSize_T_256x256, 4, 0, false, true);
-    consoleInit(&bottom_console, 0, BgType_Text8bpp, BgSize_T_256x256, 4, 0, true, true);
+    consoleInit(&top_console, 0, BgType_Text4bpp, BgSize_T_256x256, 4, 0, false, true);
+    consoleInit(&bottom_console, 0, BgType_Text4bpp, BgSize_T_256x256, 4, 0, true, true);
     consoleSetWindow(&top_console, 0, 0, 32, 24);
     consoleSetWindow(&bottom_console, 0, 0, 32, 24);
 
