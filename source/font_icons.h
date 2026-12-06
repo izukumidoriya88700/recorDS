@@ -22,7 +22,14 @@ enum {
     ICON_PENCIL    = 0x13,
     ICON_BUBBLE    = 0x14,
     ICON_SPEAKER   = 0x15,
-    ICON_NEXT      = 0x16
+    ICON_NEXT      = 0x16,
+    ICON_CORNER_TL = 0x17, /* rounded box corners */
+    ICON_CORNER_TR = 0x18,
+    ICON_CORNER_BL = 0x19,
+    ICON_CORNER_BR = 0x1A,
+    ICON_HLINE_TOP = 0x1C,
+    ICON_HLINE_BOT = 0x1D,
+    ICON_VLINE     = 0x1E
 };
 
 #endif

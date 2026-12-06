@@ -2,6 +2,7 @@
 #include <stdio.h>
 #include <string.h>
 #include "ui.h"
+#include "font_icons.h"
 #include "app_font_data.h"
 
 static PrintConsole top_console;
@@ -42,8 +43,10 @@ void ui_init(void) {
     videoSetModeSub(MODE_0_2D);
     vramSetBankA(VRAM_A_MAIN_BG);
     vramSetBankC(VRAM_C_SUB_BG);
-    consoleInit(&top_console, 0, BgType_Text4bpp, BgSize_T_256x256, 4, 0, false, true);
-    consoleInit(&bottom_console, 0, BgType_Text4bpp, BgSize_T_256x256, 4, 0, true, true);
+    /* the main engine drives the top LCD by default, the sub engine the
+     * bottom one */
+    consoleInit(&top_console, 0, BgType_Text4bpp, BgSize_T_256x256, 4, 0, true, true);
+    consoleInit(&bottom_console, 0, BgType_Text4bpp, BgSize_T_256x256, 4, 0, false, true);
     consoleSetWindow(&top_console, 0, 0, 32, 24);
     consoleSetWindow(&bottom_console, 0, 0, 32, 24);
 
@@ -117,25 +120,31 @@ void ui_button(int row, int height, int icon, UiColor icon_color, const char* la
 void ui_button_cols(int row, int height, int col_start, int col_end, int icon,
                     UiColor icon_color, const char* label) {
     if (height < 2) height = 2;
-    int width = col_end - col_start + 1;
-    int inner = width - 2;
     int row_end = row + height - 1;
+    int inner = col_end - col_start - 1;
+    int label_row = row + 1 + (height - 3) / 2;
 
-    printf("\x1b[%dm", UI_DIM);
-
-    printf("\x1b[%d;%dH+", row + 1, col_start + 1);
-    for (int i = 0; i < inner; i++) iprintf("-");
-    iprintf("+");
+    ui_color(UI_DIM);
+    printf("\x1b[%d;%dH%c", row + 1, col_start + 1, ICON_CORNER_TL);
+    for (int c = 0; c < inner; c++) iprintf("%c", ICON_HLINE_TOP);
+    iprintf("%c", ICON_CORNER_TR);
 
     for (int r = row + 1; r < row_end; r++) {
-        printf("\x1b[%d;%dH|", r + 1, col_start + 1);
-        ui_print_centered(r, col_start + 1, inner, icon, icon_color, label);
-        printf("\x1b[%dm|", UI_DIM);
+        ui_color(UI_DIM);
+        printf("\x1b[%d;%dH%c", r + 1, col_start + 1, ICON_VLINE);
+        if (r == label_row) {
+            ui_print_centered(r, col_start + 1, inner, icon, icon_color, label);
+        } else {
+            for (int c = 0; c < inner; c++) iprintf(" ");
+        }
+        ui_color(UI_DIM);
+        iprintf("%c", ICON_VLINE);
     }
 
-    printf("\x1b[%d;%dH+", row_end + 1, col_start + 1);
-    for (int i = 0; i < inner; i++) iprintf("-");
-    iprintf("+");
+    ui_color(UI_DIM);
+    printf("\x1b[%d;%dH%c", row_end + 1, col_start + 1, ICON_CORNER_BL);
+    for (int c = 0; c < inner; c++) iprintf("%c", ICON_HLINE_BOT);
+    iprintf("%c", ICON_CORNER_BR);
 }
 
 bool ui_touch_hits(int px, int py, int row, int height) {
