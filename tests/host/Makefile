@@ -8,12 +8,17 @@ SRC := tests/host/test_main.c \
        source/settings.c source/i18n.c source/recorder.c \
        source/player.c source/keyboard.c
 
-.PHONY: test clean
+.PHONY: test check clean
 
 test:
 	@mkdir -p /tmp/recorDS_host/recordings
 	$(CC) $(CFLAGS) $(SRC) -o /tmp/recorDS_host_tests
 	/tmp/recorDS_host_tests
+
+# Syntax check of the UI and main state machine against the mock libnds API
+# (they are not linked on host, only parsed).
+check:
+	$(CC) $(CFLAGS) -fsyntax-only source/ui.c source/main.c
 
 clean:
 	rm -f /tmp/recorDS_host_tests

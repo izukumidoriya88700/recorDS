@@ -1,0 +1,28 @@
+#ifndef FONT_ICONS_H
+#define FONT_ICONS_H
+
+/* Icon glyphs installed in the console font at unused control codepoints
+ * (see tools/make_font.py). Codes 0x08, 0x09, 0x0A, 0x0D and 0x1B are
+ * avoided because libnds intercepts them. Use octal escapes in string
+ * literals: "\001" for ICON_DOT_BIG, etc. */
+
+enum {
+    ICON_DOT_BIG   = 0x01, /* record */
+    ICON_DOT_SMALL = 0x02,
+    ICON_STOP      = 0x03,
+    ICON_PAUSE     = 0x04,
+    ICON_PLAY      = 0x05,
+    ICON_GEAR      = 0x06,
+    ICON_NOTE      = 0x07,
+    ICON_DOT_MED   = 0x0E, /* blink alternate of ICON_DOT_BIG */
+    ICON_BACK      = 0x0F,
+    ICON_CLOSE     = 0x10,
+    ICON_CHECK     = 0x11,
+    ICON_UP        = 0x12,
+    ICON_PENCIL    = 0x13,
+    ICON_BUBBLE    = 0x14,
+    ICON_SPEAKER   = 0x15,
+    ICON_NEXT      = 0x16
+};
+
+#endif

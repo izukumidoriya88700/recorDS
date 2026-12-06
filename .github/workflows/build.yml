@@ -1,0 +1,61 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  host-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run host tests
+        run: make -f tests/host/Makefile test
+      - name: Syntax check UI and main
+        run: make -f tests/host/Makefile check
+
+  build:
+    runs-on: ubuntu-latest
+    container: devkitpro/devkitarm:latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build recorDS.nds
+        run: make
+        env:
+          DEVKITPRO: /opt/devkitpro
+          DEVKITARM: /opt/devkitpro/devkitARM
+      - name: Upload recorDS.nds
+        uses: actions/upload-artifact@v4
+        with:
+          name: recorDS.nds
+          path: recorDS.nds
+          if-no-files-found: error
+
+  publish-nds:
+    if: github.ref == 'refs/heads/main'
+    needs: [host-tests, build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/download-artifact@v4
+        with:
+          name: recorDS.nds
+          path: artifact
+      - name: Commit recorDS.nds to main
+        run: |
+          if ! cmp -s artifact/recorDS.nds recorDS.nds; then
+            cp artifact/recorDS.nds recorDS.nds
+            git config user.name "github-actions"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add recorDS.nds
+            git commit -m "Update recorDS.nds [skip ci]"
+            git push
+          else
+            echo "recorDS.nds already up to date"
+          fi

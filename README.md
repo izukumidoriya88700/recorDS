@@ -1,8 +1,9 @@
 # recorDS
 
 Homebrew DS/DSi pour enregistrer de l'audio avec le micro de la console, ecouter
-ses enregistrements et regler l'application. Interface tactile, 5 langues
-(Francais, English, Espanol, Italiano, Deutsch).
+ses enregistrements et regler l'application. Interface tactile sombre et
+moderne avec icones (point rouge animé pendant l'enregistrement, icônes sur
+tous les boutons), 5 langues (Francais, English, Espanol, Italiano, Deutsch).
 
 ## Fonctionnalites
 
@@ -10,7 +11,9 @@ ses enregistrements et regler l'application. Interface tactile, 5 langues
   **Pause/Reprendre** et **Arret**, avec chronometre et taille en direct.
 - **Enregistrements** : liste des fichiers du dossier `/recorDS/recordings`,
   touchez un fichier pour l'ecouter (touchez a nouveau pour arreter),
-  pagination si la liste est longue.
+  pagination si la liste est longue. La lecture est **streamee depuis la
+  carte SD** : un enregistrement de plusieurs heures se ecoute en entier
+  (position `mm:ss / mm:ss` affichee en direct).
 - **Parametres** (sauvegardes dans `/recorDS/settings.cfg`) :
   - **Format** : WAV 8 bits ou WAV 16 bits ;
   - **Qualite** : bas (8000 Hz), moyen (16000 Hz), haut (22050 Hz) ;
@@ -28,6 +31,17 @@ ses enregistrements et regler l'application. Interface tactile, 5 langues
 - La qualite "haut" (22050 Hz) est la limite raisonnable du micro de la DS.
 - La police console de libnds est ASCII : les textes n'utilisent pas
   d'accents.
+
+## Interface
+
+- Theme sombre : fond bleu-nuit, textes clairs, accents colores (rouge pour
+  l'enregistrement, vert pour la lecture, jaune pour la pause...).
+- Icones dessinees dans la police console (8x8) : point rouge (rec), carre
+  (stop), barres (pause), triangle (lecture), engrenage, note de musique,
+  fleches, croix, coche, crayon, bulle, haut-parleur. Le point rouge clignote
+  pendant l'enregistrement.
+- L'icone du menu DS (`icon.bmp`, 32x32) est generee a partir d'une image
+  fournie via `tools/png2icon.py`.
 
 ## Compilation (devkitPro / devkitARM)
 
@@ -54,7 +68,16 @@ sont testes sur PC avec un mock de libnds :
 
 ```bash
 make -f tests/host/Makefile test
+make -f tests/host/Makefile check   # verification syntaxique de ui.c/main.c
 ```
+
+## Outils
+
+- `tools/png2icon.py` : convertit une PNG en `icon.bmp` (32x32, 8bpp,
+  BMP devkitARM, palette median-cut) — `python3 tools/png2icon.py img.png icon.bmp`.
+- `tools/make_font.py` : regenere `source/app_font_data.h` (police console
+  libnds + glyphes d'icones) depuis un checkout libnds —
+  `python3 tools/make_font.py <libnds>/source/arm9/default_font.bin source/app_font_data.h`.
 
 ## Structure
 
@@ -63,10 +86,13 @@ Makefile              build devkitARM (cible recorDS.nds)
 icon.bmp              icone 32x32 8bpp du menu DS
 source/main.c         machine a etats et ecrans tactiles
 source/recorder.c     micro -> WAV streame (double buffer + flush SD)
-source/player.c       lecture WAV (downmix stereo, limite 2 Mo)
+source/player.c       lecture WAV en streaming (double buffer SD, duree illimitee)
 source/settings.c     parametres persistants
 source/i18n.c         textes en 5 langues
 source/keyboard.c     claviers AZERTY / QWERTY
-source/ui.c           consoles haut/bas + boutons tactiles
+source/ui.c           theme sombre, consoles haut/bas, boutons tactiles
+source/font_icons.h   codes des glyphes d'icones
+source/app_font_data.h police console + icones (genere par tools/make_font.py)
 tests/host/           tests hote (mock libnds)
+tools/                png2icon.py, make_font.py
 ```

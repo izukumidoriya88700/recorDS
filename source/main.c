@@ -4,12 +4,14 @@
 #include <strings.h>
 #include <stdlib.h>
 #include <dirent.h>
+#include <fat.h>
 #include "i18n.h"
 #include "settings.h"
 #include "recorder.h"
 #include "player.h"
 #include "ui.h"
 #include "keyboard.h"
+#include "font_icons.h"
 
 typedef enum {
     ST_MENU = 0,
@@ -37,6 +39,7 @@ static char name_input[MAX_NAME_LEN + 1];
 static int name_len;
 static bool kb_shift;
 static bool quit_requested;
+static u32 g_frames;
 
 static const char* tr(StrId id) {
     return lang->str[id];
@@ -53,58 +56,74 @@ static KeyboardLayout kb_layout(void) {
 static void draw_menu(void) {
     ui_use_top();
     ui_clear();
-    ui_print_at(1, 8, tr(STR_TITLE));
+    ui_print_at_c(1, 12, UI_TEXT, tr(STR_TITLE));
     if (!sd_ok) {
-        ui_print_at(6, 1, tr(STR_SD_ERROR));
+        ui_print_at_c(6, 1, UI_BRIGHT_RED, tr(STR_SD_ERROR));
     } else {
-        ui_print_at(6, 1, tr(STR_READY));
+        ui_print_at_c(6, 1, UI_BRIGHT_GREEN, "\001 ");
+        ui_print_at_c(6, 3, UI_GREEN, tr(STR_READY));
     }
 
     ui_use_bottom();
     ui_clear();
-    ui_button(2, 3, tr(STR_RECORD));
-    ui_button(6, 3, tr(STR_RECORDINGS));
-    ui_button(10, 3, tr(STR_SETTINGS));
-    ui_button(14, 3, tr(STR_EXIT));
+    ui_button(2, 3, ICON_DOT_BIG, UI_BRIGHT_RED, tr(STR_RECORD));
+    ui_button(6, 3, ICON_NOTE, UI_CYAN, tr(STR_RECORDINGS));
+    ui_button(10, 3, ICON_GEAR, UI_YELLOW, tr(STR_SETTINGS));
+    ui_button(14, 3, ICON_CLOSE, UI_BRIGHT_RED, tr(STR_EXIT));
 }
 
 static void draw_rec_screen(void) {
     ui_use_top();
     ui_clear();
-    ui_print_at(0, 8, tr(STR_TITLE));
+    ui_print_at_c(0, 12, UI_TEXT, tr(STR_TITLE));
     switch (recorder_state()) {
-        case REC_RECORDING: ui_print_at(3, 8, tr(STR_RECORDING)); break;
-        case REC_PAUSED:    ui_print_at(3, 8, tr(STR_PAUSED)); break;
+        case REC_RECORDING: ui_print_at_c(3, 8, UI_BRIGHT_RED, tr(STR_RECORDING)); break;
+        case REC_PAUSED:    ui_print_at_c(3, 8, UI_YELLOW, tr(STR_PAUSED)); break;
         case REC_FAILED:
-            ui_print_at(3, 0, tr(STR_RECORDING));
-            ui_print_at(4, 0, tr((StrId)recorder_last_error()));
+            ui_print_at_c(3, 0, UI_BRIGHT_RED, tr(STR_RECORDING));
+            ui_print_at_c(4, 0, UI_BRIGHT_RED, tr((StrId)recorder_last_error()));
             break;
         default: break;
     }
-    ui_print_at(20, 0, tr(STR_TOUCH_REC));
+    ui_print_at_c(20, 0, UI_DIM, tr(STR_TOUCH_REC));
 
     ui_use_bottom();
     ui_clear();
     if (recorder_state() == REC_RECORDING || recorder_state() == REC_PAUSED ||
         recorder_state() == REC_FAILED) {
-        ui_button(3, 4, recorder_state() == REC_PAUSED ? tr(STR_RESUME) : tr(STR_PAUSE));
-        ui_button(9, 4, tr(STR_STOP));
+        if (recorder_state() == REC_PAUSED) {
+            ui_button(3, 4, ICON_PLAY, UI_BRIGHT_GREEN, tr(STR_RESUME));
+        } else {
+            ui_button(3, 4, ICON_PAUSE, UI_BRIGHT_YELLOW, tr(STR_PAUSE));
+        }
+        ui_button(9, 4, ICON_STOP, UI_BRIGHT_RED, tr(STR_STOP));
     } else {
-        ui_button(3, 6, "REC");
-        ui_button(18, 3, tr(STR_BACK));
+        ui_button(3, 6, ICON_DOT_BIG, UI_BRIGHT_RED, "REC");
+        ui_button(18, 3, ICON_BACK, UI_DIM, tr(STR_BACK));
     }
 }
 
 static void update_rec_info(void) {
+    g_frames++;
     if (state != ST_REC) return;
     u32 ms = recorder_elapsed_ms();
     u32 ko = recorder_bytes() / 1024u;
     char line[64];
-    snprintf(line, sizeof(line), "%02u:%02u   %u ko",
-             (unsigned)(ms / 60000u), (unsigned)((ms / 1000u) % 60u), (unsigned)ko);
+    snprintf(line, sizeof(line), "%02u:%02u",
+             (unsigned)(ms / 60000u), (unsigned)((ms / 1000u) % 60u));
     ui_use_top();
+    if (recorder_state() == REC_RECORDING) {
+        char dot[2];
+        dot[0] = (char)((g_frames / 30) % 2 ? ICON_DOT_MED : ICON_DOT_BIG);
+        dot[1] = 0;
+        ui_print_at_c(3, 6, UI_BRIGHT_RED, dot);
+    } else if (recorder_state() == REC_PAUSED) {
+        ui_print_at_c(3, 6, UI_YELLOW, "\004");
+    }
     ui_print_at(6, 0, "                                ");
-    ui_print_at(6, 0, line);
+    ui_print_at_c(6, 0, UI_TEXT, line);
+    snprintf(line, sizeof(line), "%u ko", (unsigned)ko);
+    ui_print_at_c(6, 8, UI_DIM, line);
 }
 
 static void scan_files(void) {
@@ -137,35 +156,40 @@ static void scan_files(void) {
 static void draw_list(void) {
     ui_use_top();
     ui_clear();
-    ui_print_at(0, 8, tr(STR_TITLE));
+    ui_print_at_c(0, 12, UI_TEXT, tr(STR_TITLE));
     char line[64];
     snprintf(line, sizeof(line), "%d", n_files);
-    ui_print_at(2, 0, tr(STR_RECORDINGS));
-    ui_print_at(2, 20, line);
+    ui_print_at_c(2, 0, UI_LABEL, tr(STR_RECORDINGS));
+    ui_print_at_c(2, 20, UI_TEXT, line);
     if (player_is_playing() && playing_idx >= 0 && playing_idx < n_files) {
-        ui_print_at(4, 0, tr(STR_PLAYING));
-        ui_print_at(5, 0, files[playing_idx]);
-        ui_print_at(7, 0, tr(STR_STOP_PLAY));
+        ui_print_at_c(4, 0, UI_BRIGHT_GREEN, "\005 ");
+        ui_print_at_c(4, 2, UI_GREEN, tr(STR_PLAYING));
+        ui_print_at_c(5, 0, UI_TEXT, files[playing_idx]);
+        ui_print_at_c(9, 0, UI_DIM, tr(STR_STOP_PLAY));
     } else if (n_files == 0) {
-        ui_print_at(4, 0, tr(STR_LIST_EMPTY));
+        ui_print_at_c(4, 0, UI_DIM, tr(STR_LIST_EMPTY));
     } else {
-        ui_print_at(4, 0, tr(STR_LIST_TAP));
+        ui_print_at_c(4, 0, UI_DIM, tr(STR_LIST_TAP));
     }
 
     ui_use_bottom();
     ui_clear();
     if (n_files == 0) {
-        ui_print_at(10, 2, tr(STR_LIST_EMPTY));
+        ui_print_at_c(10, 2, UI_DIM, tr(STR_LIST_EMPTY));
     } else {
         for (int i = 0; i < LIST_PAGE && list_top + i < n_files; i++) {
-            char row[34];
-            snprintf(row, sizeof(row), "%s", files[list_top + i]);
-            ui_print_at(i, 1, row);
+            int idx = list_top + i;
+            bool active = player_is_playing() && idx == playing_idx;
+            char mark[2];
+            mark[0] = (char)(active ? ICON_PLAY : ICON_NOTE);
+            mark[1] = 0;
+            ui_print_at_c(i, 1, active ? UI_BRIGHT_GREEN : UI_CYAN, mark);
+            ui_print_at_c(i, 3, UI_LABEL, files[idx]);
         }
     }
-    ui_button(18, 2, "<");
-    ui_button_cols(18, 2, 22, 29, ">");
-    ui_button(21, 3, tr(STR_BACK));
+    ui_button_cols(18, 2, 1, 20, ICON_BACK, UI_DIM, "<");
+    ui_button_cols(18, 2, 22, 29, ICON_NEXT, UI_DIM, ">");
+    ui_button(21, 3, ICON_BACK, UI_DIM, tr(STR_BACK));
 }
 
 static void draw_settings(void) {
@@ -180,32 +204,34 @@ static void draw_settings(void) {
 
     ui_use_top();
     ui_clear();
-    ui_print_at(0, 8, tr(STR_TITLE));
-    ui_print_at(4, 0, tr(STR_SET_HINT));
-    ui_print_at(8, 0, "record N.wav");
-    ui_print_at(10, 0, "8000 / 16000 / 22050 Hz");
+    ui_print_at_c(0, 10, UI_YELLOW, "\006 ");
+    ui_print_at_c(0, 12, UI_TEXT, tr(STR_TITLE));
+    ui_print_at_c(4, 0, UI_DIM, tr(STR_SET_HINT));
+    ui_print_at_c(8, 0, UI_DIM, "record N.wav");
+    ui_print_at_c(10, 0, UI_DIM, "8000 / 16000 / 22050 Hz");
 
     ui_use_bottom();
     ui_clear();
     char line[40];
     snprintf(line, sizeof(line), "%-15s: %s", tr(STR_SET_FORMAT), fmt_val);
-    ui_button(2, 2, line);
+    ui_button(2, 2, -1, UI_LABEL, line);
     snprintf(line, sizeof(line), "%-15s: %s", tr(STR_SET_QUALITY), q_val);
-    ui_button(5, 2, line);
+    ui_button(5, 2, -1, UI_LABEL, line);
     snprintf(line, sizeof(line), "%-15s: %s", tr(STR_SET_NAMING), n_val);
-    ui_button(8, 2, line);
+    ui_button(8, 2, -1, UI_LABEL, line);
     snprintf(line, sizeof(line), "%-15s: %s", tr(STR_SET_LANG), lang_native_name((Lang)g_settings.lang));
-    ui_button(11, 2, line);
-    ui_button(15, 3, tr(STR_BACK));
+    ui_button(11, 2, -1, UI_LABEL, line);
+    ui_button(15, 3, ICON_BACK, UI_DIM, tr(STR_BACK));
 }
 
 static void draw_name_screen(void) {
     ui_use_top();
     ui_clear();
-    ui_print_at(2, 0, tr(STR_ASK_NAME));
+    ui_print_at_c(2, 0, UI_YELLOW, "\023 ");
+    ui_print_at_c(2, 2, UI_TEXT, tr(STR_ASK_NAME));
     char line[40];
     snprintf(line, sizeof(line), "%s_", name_input);
-    ui_print_at(5, 0, line);
+    ui_print_at_c(5, 0, UI_TEXT, line);
 
     ui_use_bottom();
     ui_clear();
@@ -218,13 +244,13 @@ static void draw_name_screen(void) {
             row[p++] = ' ';
         }
         row[p] = 0;
-        ui_print_at(4 + r * 2, 6, row);
+        ui_print_at_c(4 + r * 2, 6, UI_LABEL, row);
     }
-    ui_button_cols(13, 2, 2, 7, tr(STR_KB_SHIFT));
-    ui_button_cols(13, 2, 24, 29, tr(STR_KB_BACKSPACE));
-    ui_button_cols(16, 2, 2, 10, tr(STR_KB_SPACE));
-    ui_button_cols(16, 2, 13, 18, tr(STR_KB_OK));
-    ui_button_cols(16, 2, 21, 29, tr(STR_KB_CANCEL));
+    ui_button_cols(13, 2, 2, 7, ICON_UP, UI_DIM, tr(STR_KB_SHIFT));
+    ui_button_cols(13, 2, 24, 29, ICON_BACK, UI_DIM, tr(STR_KB_BACKSPACE));
+    ui_button_cols(16, 2, 2, 10, -1, UI_LABEL, tr(STR_KB_SPACE));
+    ui_button_cols(16, 2, 13, 18, ICON_CHECK, UI_BRIGHT_GREEN, tr(STR_KB_OK));
+    ui_button_cols(16, 2, 21, 29, ICON_CLOSE, UI_BRIGHT_RED, tr(STR_KB_CANCEL));
 }
 
 /* ------------------------------------------------------------------ */
@@ -300,6 +326,26 @@ static void handle_rec_touch(int px, int py) {
             draw_menu();
         }
     }
+}
+
+static void update_list_playback(void) {
+    static bool was_playing = false;
+    bool playing = player_is_playing() && playing_idx >= 0;
+    if (playing) {
+        char line[40];
+        u32 p = player_position_ms() / 1000u;
+        u32 d = player_duration_ms() / 1000u;
+        snprintf(line, sizeof(line), "%02u:%02u / %02u:%02u",
+                 (unsigned)(p / 60u), (unsigned)(p % 60u),
+                 (unsigned)(d / 60u), (unsigned)(d % 60u));
+        ui_use_top();
+        ui_print_at(7, 0, "                               ");
+        ui_print_at_c(7, 0, UI_TEXT, line);
+    }
+    if (was_playing && !playing) {
+        draw_list();
+    }
+    was_playing = playing;
 }
 
 static void handle_list_touch(int px, int py) {
@@ -471,7 +517,9 @@ int main(void) {
         u32 keys = keysDown();
 
         recorder_poll();
+        player_poll();
         update_rec_info();
+        if (state == ST_LIST) update_list_playback();
 
         if ((keys & KEY_START) && state == ST_MENU && recorder_state() == REC_IDLE) break;
 
