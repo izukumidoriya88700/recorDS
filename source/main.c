@@ -1,0 +1,499 @@
+#include <nds.h>
+#include <stdio.h>
+#include <string.h>
+#include <strings.h>
+#include <stdlib.h>
+#include <dirent.h>
+#include "i18n.h"
+#include "settings.h"
+#include "recorder.h"
+#include "player.h"
+#include "ui.h"
+#include "keyboard.h"
+
+typedef enum {
+    ST_MENU = 0,
+    ST_REC,
+    ST_NAME,
+    ST_LIST,
+    ST_SETTINGS
+} AppState;
+
+#define MAX_FILES 128
+#define MAX_NAME_LEN 24
+#define LIST_PAGE 16
+
+static const Language* lang;
+static bool sd_ok;
+static AppState state;
+
+static char tmp_path[300];
+static char files[MAX_FILES][64];
+static int n_files;
+static int list_top;
+static int playing_idx;
+
+static char name_input[MAX_NAME_LEN + 1];
+static int name_len;
+static bool kb_shift;
+static bool quit_requested;
+
+static const char* tr(StrId id) {
+    return lang->str[id];
+}
+
+static KeyboardLayout kb_layout(void) {
+    return g_settings.lang == LANG_FR ? KB_AZERTY : KB_QWERTY;
+}
+
+/* ------------------------------------------------------------------ */
+/* Screens                                                             */
+/* ------------------------------------------------------------------ */
+
+static void draw_menu(void) {
+    ui_use_top();
+    ui_clear();
+    ui_print_at(1, 8, tr(STR_TITLE));
+    if (!sd_ok) {
+        ui_print_at(6, 1, tr(STR_SD_ERROR));
+    } else {
+        ui_print_at(6, 1, tr(STR_READY));
+    }
+
+    ui_use_bottom();
+    ui_clear();
+    ui_button(2, 3, tr(STR_RECORD));
+    ui_button(6, 3, tr(STR_RECORDINGS));
+    ui_button(10, 3, tr(STR_SETTINGS));
+    ui_button(14, 3, tr(STR_EXIT));
+}
+
+static void draw_rec_screen(void) {
+    ui_use_top();
+    ui_clear();
+    ui_print_at(0, 8, tr(STR_TITLE));
+    switch (recorder_state()) {
+        case REC_RECORDING: ui_print_at(3, 8, tr(STR_RECORDING)); break;
+        case REC_PAUSED:    ui_print_at(3, 8, tr(STR_PAUSED)); break;
+        case REC_FAILED:
+            ui_print_at(3, 0, tr(STR_RECORDING));
+            ui_print_at(4, 0, tr((StrId)recorder_last_error()));
+            break;
+        default: break;
+    }
+    ui_print_at(20, 0, tr(STR_TOUCH_REC));
+
+    ui_use_bottom();
+    ui_clear();
+    if (recorder_state() == REC_RECORDING || recorder_state() == REC_PAUSED ||
+        recorder_state() == REC_FAILED) {
+        ui_button(3, 4, recorder_state() == REC_PAUSED ? tr(STR_RESUME) : tr(STR_PAUSE));
+        ui_button(9, 4, tr(STR_STOP));
+    } else {
+        ui_button(3, 6, "REC");
+        ui_button(18, 3, tr(STR_BACK));
+    }
+}
+
+static void update_rec_info(void) {
+    if (state != ST_REC) return;
+    u32 ms = recorder_elapsed_ms();
+    u32 ko = recorder_bytes() / 1024u;
+    char line[64];
+    snprintf(line, sizeof(line), "%02u:%02u   %u ko",
+             (unsigned)(ms / 60000u), (unsigned)((ms / 1000u) % 60u), (unsigned)ko);
+    ui_use_top();
+    ui_print_at(6, 0, "                                ");
+    ui_print_at(6, 0, line);
+}
+
+static void scan_files(void) {
+    n_files = 0;
+    DIR* dir = opendir(RECORDS_DIR);
+    if (!dir) return;
+    struct dirent* ent;
+    while ((ent = readdir(dir)) != NULL && n_files < MAX_FILES) {
+        const char* n = ent->d_name;
+        size_t len = strlen(n);
+        if (len < 5 || len >= 64) continue;
+        if (strcasecmp(n + len - 4, ".wav") != 0) continue;
+        strcpy(files[n_files], n);
+        n_files++;
+    }
+    closedir(dir);
+    for (int i = 1; i < n_files; i++) {
+        char cur[64];
+        strcpy(cur, files[i]);
+        int j = i - 1;
+        while (j >= 0 && strcasecmp(files[j], cur) > 0) {
+            strcpy(files[j + 1], files[j]);
+            j--;
+        }
+        strcpy(files[j + 1], cur);
+    }
+    list_top = 0;
+}
+
+static void draw_list(void) {
+    ui_use_top();
+    ui_clear();
+    ui_print_at(0, 8, tr(STR_TITLE));
+    char line[64];
+    snprintf(line, sizeof(line), "%d", n_files);
+    ui_print_at(2, 0, tr(STR_RECORDINGS));
+    ui_print_at(2, 20, line);
+    if (player_is_playing() && playing_idx >= 0 && playing_idx < n_files) {
+        ui_print_at(4, 0, tr(STR_PLAYING));
+        ui_print_at(5, 0, files[playing_idx]);
+        ui_print_at(7, 0, tr(STR_STOP_PLAY));
+    } else if (n_files == 0) {
+        ui_print_at(4, 0, tr(STR_LIST_EMPTY));
+    } else {
+        ui_print_at(4, 0, tr(STR_LIST_TAP));
+    }
+
+    ui_use_bottom();
+    ui_clear();
+    if (n_files == 0) {
+        ui_print_at(10, 2, tr(STR_LIST_EMPTY));
+    } else {
+        for (int i = 0; i < LIST_PAGE && list_top + i < n_files; i++) {
+            char row[34];
+            snprintf(row, sizeof(row), "%s", files[list_top + i]);
+            ui_print_at(i, 1, row);
+        }
+    }
+    ui_button(18, 2, "<");
+    ui_button_cols(18, 2, 22, 29, ">");
+    ui_button(21, 3, tr(STR_BACK));
+}
+
+static void draw_settings(void) {
+    const char* fmt_val = settings_16bit() ? tr(STR_FMT16) : tr(STR_FMT8);
+    const char* q_val;
+    switch (g_settings.quality) {
+        case Q_LOW: q_val = tr(STR_Q_LOW); break;
+        case Q_HIGH: q_val = tr(STR_Q_HIGH); break;
+        default: q_val = tr(STR_Q_MEDIUM); break;
+    }
+    const char* n_val = g_settings.naming == NAME_AUTO ? tr(STR_NAMING_AUTO) : tr(STR_NAMING_ASK);
+
+    ui_use_top();
+    ui_clear();
+    ui_print_at(0, 8, tr(STR_TITLE));
+    ui_print_at(4, 0, tr(STR_SET_HINT));
+    ui_print_at(8, 0, "record N.wav");
+    ui_print_at(10, 0, "8000 / 16000 / 22050 Hz");
+
+    ui_use_bottom();
+    ui_clear();
+    char line[40];
+    snprintf(line, sizeof(line), "%-15s: %s", tr(STR_SET_FORMAT), fmt_val);
+    ui_button(2, 2, line);
+    snprintf(line, sizeof(line), "%-15s: %s", tr(STR_SET_QUALITY), q_val);
+    ui_button(5, 2, line);
+    snprintf(line, sizeof(line), "%-15s: %s", tr(STR_SET_NAMING), n_val);
+    ui_button(8, 2, line);
+    snprintf(line, sizeof(line), "%-15s: %s", tr(STR_SET_LANG), lang_native_name((Lang)g_settings.lang));
+    ui_button(11, 2, line);
+    ui_button(15, 3, tr(STR_BACK));
+}
+
+static void draw_name_screen(void) {
+    ui_use_top();
+    ui_clear();
+    ui_print_at(2, 0, tr(STR_ASK_NAME));
+    char line[40];
+    snprintf(line, sizeof(line), "%s_", name_input);
+    ui_print_at(5, 0, line);
+
+    ui_use_bottom();
+    ui_clear();
+    for (int r = 0; r < 4; r++) {
+        char row[24];
+        int p = 0;
+        for (int c = 0; c < 10; c++) {
+            int ch = keyboard_char(kb_layout(), r, c, kb_shift);
+            row[p++] = ch >= 0 ? (char)ch : ' ';
+            row[p++] = ' ';
+        }
+        row[p] = 0;
+        ui_print_at(4 + r * 2, 6, row);
+    }
+    ui_button_cols(13, 2, 2, 7, tr(STR_KB_SHIFT));
+    ui_button_cols(13, 2, 24, 29, tr(STR_KB_BACKSPACE));
+    ui_button_cols(16, 2, 2, 10, tr(STR_KB_SPACE));
+    ui_button_cols(16, 2, 13, 18, tr(STR_KB_OK));
+    ui_button_cols(16, 2, 21, 29, tr(STR_KB_CANCEL));
+}
+
+/* ------------------------------------------------------------------ */
+/* Actions                                                             */
+/* ------------------------------------------------------------------ */
+
+static void finish_with_name(const char* name) {
+    char final_path[300];
+    settings_build_path(name, final_path, (int)sizeof(final_path));
+    if (strcmp(final_path, tmp_path) != 0) {
+        remove(final_path);
+        rename(tmp_path, final_path);
+    }
+    player_stop();
+    state = ST_MENU;
+    draw_menu();
+}
+
+static void finalize_recording(void) {
+    u32 bytes = recorder_stop();
+    if (bytes == 0) {
+        remove(tmp_path);
+        state = ST_MENU;
+        draw_menu();
+        return;
+    }
+    if (g_settings.naming == NAME_AUTO) {
+        u32 n = settings_next_number();
+        char name[40];
+        snprintf(name, sizeof(name), "record %u", (unsigned)n);
+        settings_set_number(n);
+        settings_save();
+        finish_with_name(name);
+    } else {
+        u32 n = settings_next_number();
+        snprintf(name_input, sizeof(name_input), "record %u", (unsigned)n);
+        name_len = (int)strlen(name_input);
+        kb_shift = false;
+        state = ST_NAME;
+        draw_name_screen();
+    }
+}
+
+static void start_recording(void) {
+    settings_tmp_path(tmp_path, (int)sizeof(tmp_path));
+    remove(tmp_path);
+    if (!recorder_start(tmp_path, settings_sample_rate(), settings_16bit())) {
+        ui_use_top();
+        ui_print_at(8, 0, tr((StrId)recorder_last_error()));
+        return;
+    }
+    draw_rec_screen();
+}
+
+static void handle_rec_touch(int px, int py) {
+    RecState st = recorder_state();
+    if (st == REC_RECORDING || st == REC_PAUSED || st == REC_FAILED) {
+        if (ui_touch_hits(px, py, 3, 4)) {
+            if (st == REC_RECORDING) {
+                recorder_pause();
+            } else if (st == REC_PAUSED) {
+                recorder_resume();
+            }
+            draw_rec_screen();
+        } else if (ui_touch_hits(px, py, 9, 4)) {
+            finalize_recording();
+        }
+    } else if (st == REC_IDLE) {
+        if (ui_touch_hits(px, py, 3, 6)) {
+            start_recording();
+        } else if (ui_touch_hits(px, py, 18, 3)) {
+            state = ST_MENU;
+            draw_menu();
+        }
+    }
+}
+
+static void handle_list_touch(int px, int py) {
+    int col = ui_touch_col(px);
+    int row = ui_touch_row(py);
+    if (ui_touch_hits(px, py, 21, 3)) {
+        player_stop();
+        playing_idx = -1;
+        state = ST_MENU;
+        draw_menu();
+        return;
+    }
+    if (ui_touch_hits(px, py, 18, 2)) {
+        if (col < 16 && list_top > 0) {
+            list_top -= LIST_PAGE;
+            if (list_top < 0) list_top = 0;
+            draw_list();
+        } else if (col >= 22 && list_top + LIST_PAGE < n_files) {
+            list_top += LIST_PAGE;
+            draw_list();
+        }
+        return;
+    }
+    if (row >= 0 && row < LIST_PAGE) {
+        int idx = list_top + row;
+        if (idx < n_files) {
+            if (playing_idx == idx && player_is_playing()) {
+                player_stop();
+                playing_idx = -1;
+            } else {
+                char path[300];
+                settings_build_path(files[idx], path, (int)sizeof(path));
+                if (player_play(path)) {
+                    playing_idx = idx;
+                } else {
+                    playing_idx = -1;
+                    ui_use_top();
+                    ui_print_at(9, 0, tr(STR_PLAY_ERROR));
+                }
+            }
+            draw_list();
+        }
+    }
+}
+
+static void handle_settings_touch(int px, int py) {
+    if (ui_touch_hits(px, py, 2, 2)) {
+        g_settings.format = (AudioFormat)(((int)g_settings.format + 1) % FORMAT_COUNT);
+    } else if (ui_touch_hits(px, py, 5, 2)) {
+        g_settings.quality = (Quality)(((int)g_settings.quality + 1) % QUALITY_COUNT);
+    } else if (ui_touch_hits(px, py, 8, 2)) {
+        g_settings.naming = (NamingMode)(((int)g_settings.naming + 1) % NAMING_COUNT);
+    } else if (ui_touch_hits(px, py, 11, 2)) {
+        g_settings.lang = ((int)g_settings.lang + 1) % LANG_COUNT;
+        lang = i18n_language((Lang)g_settings.lang);
+    } else if (ui_touch_hits(px, py, 15, 3)) {
+        settings_save();
+        state = ST_MENU;
+        draw_menu();
+        return;
+    } else {
+        return;
+    }
+    settings_save();
+    draw_settings();
+}
+
+static void handle_name_touch(int px, int py) {
+    int col = ui_touch_col(px);
+    int row = ui_touch_row(py);
+
+    if (row >= 4 && row <= 10 && (row - 4) % 2 == 0 && col >= 6 && col <= 25) {
+        int kb_row = (row - 4) / 2;
+        int kb_col = (col - 6) / 2;
+        int ch = keyboard_char(kb_layout(), kb_row, kb_col, kb_shift);
+        if (ch >= 0 && name_len < MAX_NAME_LEN) {
+            name_input[name_len++] = ch;
+            name_input[name_len] = 0;
+            if (kb_shift) {
+                kb_shift = false;
+                draw_name_screen();
+            }
+            draw_name_screen();
+        }
+        return;
+    }
+    if (row >= 13 && row <= 14) {
+        if (col <= 7) {
+            kb_shift = !kb_shift;
+            draw_name_screen();
+        } else if (col >= 24) {
+            if (name_len > 0) {
+                name_input[--name_len] = 0;
+                draw_name_screen();
+            }
+        }
+        return;
+    }
+    if (row >= 16 && row <= 17) {
+        if (col <= 10) {
+            if (name_len < MAX_NAME_LEN) {
+                name_input[name_len++] = ' ';
+                name_input[name_len] = 0;
+                draw_name_screen();
+            }
+        } else if (col >= 13 && col <= 18) {
+            char trimmed[MAX_NAME_LEN + 1];
+            snprintf(trimmed, sizeof(trimmed), "%s", name_input);
+            char* end = trimmed + strlen(trimmed);
+            while (end > trimmed && end[-1] == ' ') end--;
+            *end = 0;
+            if (trimmed[0] == 0) {
+                u32 n = settings_next_number();
+                snprintf(trimmed, sizeof(trimmed), "record %u", (unsigned)n);
+                settings_set_number(n);
+                settings_save();
+            }
+            finish_with_name(trimmed);
+        } else if (col >= 21) {
+            remove(tmp_path);
+            player_stop();
+            state = ST_MENU;
+            draw_menu();
+        }
+    }
+}
+
+static void handle_menu_touch(int px, int py) {
+    if (!sd_ok) return;
+    if (ui_touch_hits(px, py, 2, 3)) {
+        state = ST_REC;
+        draw_rec_screen();
+    } else if (ui_touch_hits(px, py, 6, 3)) {
+        player_stop();
+        playing_idx = -1;
+        scan_files();
+        state = ST_LIST;
+        draw_list();
+    } else if (ui_touch_hits(px, py, 10, 3)) {
+        state = ST_SETTINGS;
+        draw_settings();
+    } else if (ui_touch_hits(px, py, 14, 3)) {
+        quit_requested = true;
+    }
+}
+
+/* ------------------------------------------------------------------ */
+
+int main(void) {
+    ui_init();
+    settings_defaults();
+    settings_load();
+    lang = i18n_language((Lang)g_settings.lang);
+
+    sd_ok = fatInitDefault();
+    if (sd_ok) {
+        settings_ensure_dirs();
+    }
+    soundEnable();
+
+    state = ST_MENU;
+    draw_menu();
+
+    bool touch_latched = false;
+
+    while (pmMainLoop() && !quit_requested) {
+        swiWaitForVBlank();
+        scanKeys();
+        u32 keys = keysDown();
+
+        recorder_poll();
+        update_rec_info();
+
+        if ((keys & KEY_START) && state == ST_MENU && recorder_state() == REC_IDLE) break;
+
+        if (keys & KEY_TOUCH) {
+            if (!touch_latched) {
+                touchPosition touch;
+                touchRead(&touch);
+                touch_latched = true;
+                switch (state) {
+                    case ST_MENU: handle_menu_touch(touch.px, touch.py); break;
+                    case ST_REC: handle_rec_touch(touch.px, touch.py); break;
+                    case ST_NAME: handle_name_touch(touch.px, touch.py); break;
+                    case ST_LIST: handle_list_touch(touch.px, touch.py); break;
+                    case ST_SETTINGS: handle_settings_touch(touch.px, touch.py); break;
+                }
+            }
+        } else if (!(keysHeld() & KEY_TOUCH)) {
+            touch_latched = false;
+        }
+    }
+
+    if (recorder_state() != REC_IDLE) recorder_stop();
+    player_stop();
+    return 0;
+}
