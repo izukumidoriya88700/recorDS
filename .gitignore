@@ -1,5 +1,6 @@
 build/
 *.elf
 *.nds
+!recorDS.nds
 *.map
 *.d
