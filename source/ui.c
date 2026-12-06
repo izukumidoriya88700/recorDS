@@ -167,7 +167,7 @@ void ui_button_cols(int row, int height, int col_start, int col_end, int icon,
             for (int c = 0; c < inner; c++) iprintf(" ");
         }
         ui_color(UI_DIM);
-        iprintf("%c", ICON_VLINE);
+        printf("\x1b[%d;%dH%c", r + 1, col_end + 1, ICON_VLINE);
     }
 
     ui_color(UI_DIM);
