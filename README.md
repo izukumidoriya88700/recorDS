@@ -14,7 +14,7 @@ tous les boutons), 5 langues (Francais, English, Espanol, Italiano, Deutsch).
   pagination si la liste est longue. La lecture est **streamee depuis la
   carte SD** : un enregistrement de plusieurs heures se ecoute en entier
   (position `mm:ss / mm:ss` affichee en direct).
-- **Parametres** (sauvegardes dans `/recorDS/settings.cfg`) :
+- **Parametres** (sauvegardes dans `/recorDS/data/settings.cfg`) :
   - **Format** : WAV 8 bits ou WAV 16 bits ;
   - **Qualite** : bas (8000 Hz), moyen (16000 Hz), haut (22050 Hz) ;
   - **Nom par defaut** : `record N` automatique (compteur persistant), ou

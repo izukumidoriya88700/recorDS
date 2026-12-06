@@ -91,6 +91,25 @@ void ui_print_at_c(int row, int col, UiColor c, const char* s) {
     printf("\x1b[%d;%dH\x1b[%dm%s", row + 1, col + 1, c, s);
 }
 
+static void ui_print_text_centered(int row, int col_start, int inner, const char* label) {
+    int len = (int)strlen(label);
+    int pad = (inner - len) / 2;
+    if (pad < 0) pad = 0;
+    int right = inner - pad - len;
+    if (right < 0) right = 0;
+
+    printf("\x1b[%d;%dH", row + 1, col_start + 1);
+    for (int i = 0; i < pad; i++) iprintf(" ");
+    printf("\x1b[%dm%s", UI_LABEL, label);
+    for (int i = 0; i < right; i++) iprintf(" ");
+}
+
+static void ui_print_icon_centered(int row, int col_start, int inner, int icon,
+                                   UiColor icon_color) {
+    int col = col_start + (inner - 1) / 2;
+    printf("\x1b[%d;%dH\x1b[%dm%c", row + 1, col + 1, icon_color, icon);
+}
+
 static void ui_print_centered(int row, int col_start, int inner, int icon,
                               UiColor icon_color, const char* label) {
     int len = (int)strlen(label);
@@ -122,7 +141,8 @@ void ui_button_cols(int row, int height, int col_start, int col_end, int icon,
     if (height < 2) height = 2;
     int row_end = row + height - 1;
     int inner = col_end - col_start - 1;
-    int label_row = row + 1 + (height - 3) / 2;
+    int stacked = height >= 4;
+    int mid = (height - 2) / 2;
 
     ui_color(UI_DIM);
     printf("\x1b[%d;%dH%c", row + 1, col_start + 1, ICON_CORNER_TL);
@@ -130,9 +150,18 @@ void ui_button_cols(int row, int height, int col_start, int col_end, int icon,
     iprintf("%c", ICON_CORNER_TR);
 
     for (int r = row + 1; r < row_end; r++) {
+        int k = r - (row + 1);
         ui_color(UI_DIM);
         printf("\x1b[%d;%dH%c", r + 1, col_start + 1, ICON_VLINE);
-        if (r == label_row) {
+        if (stacked) {
+            if (icon >= 0 && k == mid - 1) {
+                ui_print_icon_centered(r, col_start + 1, inner, icon, icon_color);
+            } else if (k == mid) {
+                ui_print_text_centered(r, col_start + 1, inner, label);
+            } else {
+                for (int c = 0; c < inner; c++) iprintf(" ");
+            }
+        } else if (k == 0) {
             ui_print_centered(r, col_start + 1, inner, icon, icon_color, label);
         } else {
             for (int c = 0; c < inner; c++) iprintf(" ");

@@ -106,10 +106,10 @@ static void draw_menu(void) {
 
     ui_use_bottom();
     ui_clear();
-    ui_button(3, 3, ICON_DOT_BIG, UI_BRIGHT_RED, tr(STR_RECORD));
-    ui_button(8, 3, ICON_NOTE, UI_CYAN, tr(STR_RECORDINGS));
-    ui_button(13, 3, ICON_GEAR, UI_YELLOW, tr(STR_SETTINGS));
-    ui_button(18, 3, ICON_CLOSE, UI_BRIGHT_RED, tr(STR_EXIT));
+    ui_button(2, 4, ICON_DOT_BIG, UI_BRIGHT_RED, tr(STR_RECORD));
+    ui_button(7, 4, ICON_NOTE, UI_CYAN, tr(STR_RECORDINGS));
+    ui_button(12, 4, ICON_GEAR, UI_YELLOW, tr(STR_SETTINGS));
+    ui_button(17, 4, ICON_CLOSE, UI_BRIGHT_RED, tr(STR_EXIT));
 }
 
 static void draw_rec_screen(void) {
@@ -311,11 +311,11 @@ static void draw_name_screen(void) {
         row[p] = 0;
         ui_print_at_c(4 + r * 2, 6, UI_LABEL, row);
     }
-    ui_button_cols(13, 2, 2, 7, ICON_UP, UI_DIM, tr(STR_KB_SHIFT));
-    ui_button_cols(13, 2, 24, 29, ICON_BACK, UI_DIM, tr(STR_KB_BACKSPACE));
-    ui_button_cols(16, 2, 2, 10, -1, UI_LABEL, tr(STR_KB_SPACE));
-    ui_button_cols(16, 2, 13, 18, ICON_CHECK, UI_BRIGHT_GREEN, tr(STR_KB_OK));
-    ui_button_cols(16, 2, 21, 29, ICON_CLOSE, UI_BRIGHT_RED, tr(STR_KB_CANCEL));
+    ui_button_cols(13, 3, 2, 7, ICON_UP, UI_DIM, tr(STR_KB_SHIFT));
+    ui_button_cols(13, 3, 24, 29, ICON_BACK, UI_DIM, tr(STR_KB_BACKSPACE));
+    ui_button_cols(16, 3, 2, 10, -1, UI_LABEL, tr(STR_KB_SPACE));
+    ui_button_cols(16, 3, 13, 18, ICON_CHECK, UI_BRIGHT_GREEN, tr(STR_KB_OK));
+    ui_button_cols(16, 3, 21, 29, ICON_CLOSE, UI_BRIGHT_RED, tr(STR_KB_CANCEL));
 }
 
 /* ------------------------------------------------------------------ */
@@ -497,7 +497,7 @@ static void handle_name_touch(int px, int py) {
         }
         return;
     }
-    if (row >= 13 && row <= 14) {
+    if (row >= 13 && row <= 15) {
         if (col <= 7) {
             kb_shift = !kb_shift;
             draw_name_screen();
@@ -509,7 +509,7 @@ static void handle_name_touch(int px, int py) {
         }
         return;
     }
-    if (row >= 16 && row <= 17) {
+    if (row >= 16 && row <= 18) {
         if (col <= 10) {
             if (name_len < MAX_NAME_LEN) {
                 name_input[name_len++] = ' ';
@@ -540,19 +540,19 @@ static void handle_name_touch(int px, int py) {
 
 static void handle_menu_touch(int px, int py) {
     if (!sd_ok) return;
-    if (ui_touch_hits(px, py, 3, 3)) {
+    if (ui_touch_hits(px, py, 2, 4)) {
         state = ST_REC;
         draw_rec_screen();
-    } else if (ui_touch_hits(px, py, 8, 3)) {
+    } else if (ui_touch_hits(px, py, 7, 4)) {
         player_stop();
         playing_idx = -1;
         scan_files();
         state = ST_LIST;
         draw_list();
-    } else if (ui_touch_hits(px, py, 13, 3)) {
+    } else if (ui_touch_hits(px, py, 12, 4)) {
         state = ST_SETTINGS;
         draw_settings();
-    } else if (ui_touch_hits(px, py, 18, 3)) {
+    } else if (ui_touch_hits(px, py, 17, 4)) {
         quit_requested = true;
     }
 }

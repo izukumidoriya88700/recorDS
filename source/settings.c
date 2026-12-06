@@ -24,6 +24,7 @@ void settings_defaults(void) {
 
 bool settings_load(void) {
     FILE* f = fopen(SETTINGS_FILE, "r");
+    if (!f) f = fopen(LEGACY_SETTINGS_FILE, "r");
     if (!f) return false;
     char line[64];
     Settings s = g_settings;
@@ -87,5 +88,6 @@ void settings_tmp_path(char* out, int outlen) {
 
 void settings_ensure_dirs(void) {
     mkdir(APP_DIR, 0777);
+    mkdir(APP_DIR "/data", 0777);
     mkdir(RECORDS_DIR, 0777);
 }

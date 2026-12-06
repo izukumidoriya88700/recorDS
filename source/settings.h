@@ -8,7 +8,10 @@
 #define APP_DIR "/recorDS"
 #endif
 #ifndef SETTINGS_FILE
-#define SETTINGS_FILE APP_DIR "/settings.cfg"
+#define SETTINGS_FILE APP_DIR "/data/settings.cfg"
+#endif
+#ifndef LEGACY_SETTINGS_FILE
+#define LEGACY_SETTINGS_FILE APP_DIR "/settings.cfg"
 #endif
 #ifndef RECORDS_DIR
 #define RECORDS_DIR APP_DIR "/recordings"
