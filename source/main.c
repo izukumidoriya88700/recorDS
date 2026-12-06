@@ -442,7 +442,7 @@ static void handle_list_touch(int px, int py) {
                 playing_idx = -1;
             } else {
                 char path[300];
-                settings_build_path(files[idx], path, (int)sizeof(path));
+                snprintf(path, sizeof(path), RECORDS_DIR "/%s", files[idx]);
                 if (player_play(path)) {
                     playing_idx = idx;
                 } else {
@@ -562,13 +562,13 @@ static void handle_menu_touch(int px, int py) {
 int main(void) {
     ui_init();
     settings_defaults();
-    settings_load();
-    lang = i18n_language((Lang)g_settings.lang);
 
     sd_ok = fatInitDefault();
     if (sd_ok) {
         settings_ensure_dirs();
     }
+    settings_load();
+    lang = i18n_language((Lang)g_settings.lang);
     soundEnable();
 
     state = ST_MENU;
