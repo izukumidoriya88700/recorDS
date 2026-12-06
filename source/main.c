@@ -4,6 +4,7 @@
 #include <strings.h>
 #include <stdlib.h>
 #include <dirent.h>
+#include <fat.h>
 #include "i18n.h"
 #include "settings.h"
 #include "recorder.h"

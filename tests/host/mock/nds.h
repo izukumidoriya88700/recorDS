@@ -109,6 +109,5 @@ u32 keysHeld(void);
 void touchRead(touchPosition* data);
 void swiWaitForVBlank(void);
 bool pmMainLoop(void);
-bool fatInitDefault(void);
 
 #endif
