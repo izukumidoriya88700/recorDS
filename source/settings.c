@@ -6,6 +6,7 @@
 #include "i18n.h"
 
 Settings g_settings;
+static bool g_loaded;
 
 static bool file_exists(const char* path) {
     FILE* f = fopen(path, "rb");
@@ -57,10 +58,15 @@ bool settings_load(void) {
         Settings s = g_settings;
         if (parse_settings_file(paths[i], &s) > 0) {
             g_settings = s;
+            g_loaded = true;
             return true;
         }
     }
     return false;
+}
+
+bool settings_loaded(void) {
+    return g_loaded;
 }
 
 /* Atomic write: fill a .tmp file first, then swap it into place, so a

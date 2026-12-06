@@ -586,6 +586,16 @@ int main(void) {
         update_rec_info();
         if (state == ST_LIST) update_list_playback();
 
+        /* retry reading the settings for a few seconds in case the SD
+         * card was slow to mount at boot */
+        if (state == ST_MENU && sd_ok && !settings_loaded() &&
+            g_frames < 240 && (g_frames & 31u) == 0) {
+            if (settings_load()) {
+                lang = i18n_language((Lang)g_settings.lang);
+                draw_menu();
+            }
+        }
+
         if ((keys & KEY_START) && state == ST_MENU && recorder_state() == REC_IDLE) break;
 
         if (keys & KEY_TOUCH) {

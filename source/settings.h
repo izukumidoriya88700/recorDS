@@ -51,6 +51,7 @@ extern Settings g_settings;
 
 void settings_defaults(void);
 bool settings_load(void);
+bool settings_loaded(void);
 bool settings_save(void);
 u32 settings_sample_rate(void);
 bool settings_16bit(void);
