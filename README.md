@@ -36,6 +36,7 @@ tous les boutons), 5 langues (Francais, English, Espanol, Italiano, Deutsch).
 
 - Theme sombre : fond bleu-nuit, textes clairs, accents colores (rouge pour
   l'enregistrement, vert pour la lecture, jaune pour la pause...).
+- Boutons avec coins arrondis (glyphes dedies dans la police, pas d'ASCII).
 - Icones dessinees dans la police console (8x8) : point rouge (rec), carre
   (stop), barres (pause), triangle (lecture), engrenage, note de musique,
   fleches, croix, coche, crayon, bulle, haut-parleur. Le point rouge clignote

@@ -162,14 +162,18 @@ static void draw_list(void) {
     ui_print_at_c(2, 0, UI_LABEL, tr(STR_RECORDINGS));
     ui_print_at_c(2, 20, UI_TEXT, line);
     if (player_is_playing() && playing_idx >= 0 && playing_idx < n_files) {
+        char name[34];
+        snprintf(name, sizeof(name), "%.32s", files[playing_idx]);
         ui_print_at_c(4, 0, UI_BRIGHT_GREEN, "\005 ");
         ui_print_at_c(4, 2, UI_GREEN, tr(STR_PLAYING));
-        ui_print_at_c(5, 0, UI_TEXT, files[playing_idx]);
+        ui_print_at_c(5, 0, UI_TEXT, name);
         ui_print_at_c(9, 0, UI_DIM, tr(STR_STOP_PLAY));
     } else if (n_files == 0) {
         ui_print_at_c(4, 0, UI_DIM, tr(STR_LIST_EMPTY));
     } else {
-        ui_print_at_c(4, 0, UI_DIM, tr(STR_LIST_TAP));
+        char tap[32];
+        snprintf(tap, sizeof(tap), "%.31s", tr(STR_LIST_TAP));
+        ui_print_at_c(4, 0, UI_DIM, tap);
     }
 
     ui_use_bottom();
@@ -181,14 +185,16 @@ static void draw_list(void) {
             int idx = list_top + i;
             bool active = player_is_playing() && idx == playing_idx;
             char mark[2];
+            char name[32];
             mark[0] = (char)(active ? ICON_PLAY : ICON_NOTE);
             mark[1] = 0;
+            snprintf(name, sizeof(name), "%.28s", files[idx]);
             ui_print_at_c(i, 1, active ? UI_BRIGHT_GREEN : UI_CYAN, mark);
-            ui_print_at_c(i, 3, UI_LABEL, files[idx]);
+            ui_print_at_c(i, 3, UI_LABEL, name);
         }
     }
-    ui_button_cols(18, 2, 1, 20, ICON_BACK, UI_DIM, "<");
-    ui_button_cols(18, 2, 22, 29, ICON_NEXT, UI_DIM, ">");
+    ui_button_cols(18, 3, 1, 20, ICON_BACK, UI_DIM, "<");
+    ui_button_cols(18, 3, 22, 29, ICON_NEXT, UI_DIM, ">");
     ui_button(21, 3, ICON_BACK, UI_DIM, tr(STR_BACK));
 }
 
@@ -206,22 +212,27 @@ static void draw_settings(void) {
     ui_clear();
     ui_print_at_c(0, 10, UI_YELLOW, "\006 ");
     ui_print_at_c(0, 12, UI_TEXT, tr(STR_TITLE));
-    ui_print_at_c(4, 0, UI_DIM, tr(STR_SET_HINT));
+    char hint[32];
+    snprintf(hint, sizeof(hint), "%.31s", tr(STR_SET_HINT));
+    ui_print_at_c(4, 0, UI_DIM, hint);
     ui_print_at_c(8, 0, UI_DIM, "record N.wav");
     ui_print_at_c(10, 0, UI_DIM, "8000 / 16000 / 22050 Hz");
 
     ui_use_bottom();
     ui_clear();
-    char line[40];
-    snprintf(line, sizeof(line), "%-15s: %s", tr(STR_SET_FORMAT), fmt_val);
-    ui_button(2, 2, -1, UI_LABEL, line);
-    snprintf(line, sizeof(line), "%-15s: %s", tr(STR_SET_QUALITY), q_val);
-    ui_button(5, 2, -1, UI_LABEL, line);
-    snprintf(line, sizeof(line), "%-15s: %s", tr(STR_SET_NAMING), n_val);
-    ui_button(8, 2, -1, UI_LABEL, line);
-    snprintf(line, sizeof(line), "%-15s: %s", tr(STR_SET_LANG), lang_native_name((Lang)g_settings.lang));
-    ui_button(11, 2, -1, UI_LABEL, line);
-    ui_button(15, 3, ICON_BACK, UI_DIM, tr(STR_BACK));
+    ui_print_at_c(1, 1, UI_CYAN, "\007 ");
+    ui_print_at_c(1, 3, UI_DIM, tr(STR_SET_FORMAT));
+    ui_print_at_c(2, 3, UI_TEXT, fmt_val);
+    ui_print_at_c(5, 1, UI_BRIGHT_CYAN, "\025 ");
+    ui_print_at_c(5, 3, UI_DIM, tr(STR_SET_QUALITY));
+    ui_print_at_c(6, 3, UI_TEXT, q_val);
+    ui_print_at_c(9, 1, UI_YELLOW, "\023 ");
+    ui_print_at_c(9, 3, UI_DIM, tr(STR_SET_NAMING));
+    ui_print_at_c(10, 3, UI_TEXT, n_val);
+    ui_print_at_c(13, 1, UI_BRIGHT_MAGENTA, "\024 ");
+    ui_print_at_c(13, 3, UI_DIM, tr(STR_SET_LANG));
+    ui_print_at_c(14, 3, UI_TEXT, lang_native_name((Lang)g_settings.lang));
+    ui_button(18, 3, ICON_BACK, UI_DIM, tr(STR_BACK));
 }
 
 static void draw_name_screen(void) {
@@ -358,7 +369,7 @@ static void handle_list_touch(int px, int py) {
         draw_menu();
         return;
     }
-    if (ui_touch_hits(px, py, 18, 2)) {
+    if (ui_touch_hits(px, py, 18, 3)) {
         if (col < 16 && list_top > 0) {
             list_top -= LIST_PAGE;
             if (list_top < 0) list_top = 0;
@@ -392,16 +403,16 @@ static void handle_list_touch(int px, int py) {
 }
 
 static void handle_settings_touch(int px, int py) {
-    if (ui_touch_hits(px, py, 2, 2)) {
+    if (ui_touch_hits(px, py, 1, 3)) {
         g_settings.format = (AudioFormat)(((int)g_settings.format + 1) % FORMAT_COUNT);
-    } else if (ui_touch_hits(px, py, 5, 2)) {
+    } else if (ui_touch_hits(px, py, 5, 3)) {
         g_settings.quality = (Quality)(((int)g_settings.quality + 1) % QUALITY_COUNT);
-    } else if (ui_touch_hits(px, py, 8, 2)) {
+    } else if (ui_touch_hits(px, py, 9, 3)) {
         g_settings.naming = (NamingMode)(((int)g_settings.naming + 1) % NAMING_COUNT);
-    } else if (ui_touch_hits(px, py, 11, 2)) {
+    } else if (ui_touch_hits(px, py, 13, 3)) {
         g_settings.lang = ((int)g_settings.lang + 1) % LANG_COUNT;
         lang = i18n_language((Lang)g_settings.lang);
-    } else if (ui_touch_hits(px, py, 15, 3)) {
+    } else if (ui_touch_hits(px, py, 18, 3)) {
         settings_save();
         state = ST_MENU;
         draw_menu();
