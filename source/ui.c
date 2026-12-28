@@ -339,12 +339,13 @@ static void apply_theme(u16* pal) {
         pal[b * 16 + 0] = THEME_BG;
         pal[b * 16 + 15] = theme_text[b];
     }
-    /* glass: smooth 40-step gradient, light gray-blue top -> dark bottom,
-     * one palette entry per step so each color is 1 pixel tall */
+    /* glass: smooth 40-step gradient, light gray-blue top -> bottom that
+     * settles exactly at the background tone (never darker, so the button
+     * bottom never reads as a shadow), 1 pixel per color */
     for (int i = 0; i < GLASS_STEPS; i++) {
-        int r = 6 - (4 * i) / (GLASS_STEPS - 1);
-        int g = 7 - (5 * i) / (GLASS_STEPS - 1);
-        int b = 8 - (5 * i) / (GLASS_STEPS - 1);
+        int r = 6 - (3 * i) / (GLASS_STEPS - 1);
+        int g = 7 - (4 * i) / (GLASS_STEPS - 1);
+        int b = 8 - (4 * i) / (GLASS_STEPS - 1);
         pal[grad_slot(i)] = RGB15(r, g, b);
     }
     pal[GLASS_WHITE] = RGB15(31, 31, 31);
