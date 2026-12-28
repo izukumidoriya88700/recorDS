@@ -27,12 +27,17 @@ static void ui_button_style(int row, int height, int col_start, int col_end, int
 
 /* glass shading palette entries (free slots of the palette: the console
  * only uses entry 0 (backdrop) and entry 15 of each 16-color bank).
- * Photo style: dark gray glass, light rim, smooth 10-step top-dark /
- * bottom-light gradient. */
-#define GLASS_GRAD0 1  /* first of the 10 gradient steps (bank 0)  */
-#define GLASS_STEPS 10
-#define GLASS_RIM 11   /* light gray rim (bank 0)                   */
-#define GLASS_WHITE 55 /* specular white (icons, bank 3)            */
+ * 40 gradient steps so every color is one pixel tall on the tallest
+ * buttons (1px per color = soft gradient). Light top -> dark bottom. */
+#define GLASS_STEPS 40
+#define GLASS_WHITE 145 /* specular white (icons, bank 9)           */
+
+/* palette slot of gradient step i (skips console-reserved entries 47/48) */
+static u8 grad_slot(int i) {
+    if (i < 14) return (u8)(33 + i);        /* bank 2 */
+    if (i < 28) return (u8)(49 + i - 14);   /* bank 3 */
+    return (u8)(65 + i - 28);               /* bank 4 */
+}
 
 static u8* bmp_gfx[2]; /* [0] main engine (top), [1] sub engine (bottom) */
 static int cur_scr;    /* currently selected screen (0 top / 1 bottom)   */
@@ -65,11 +70,21 @@ static void glass_rect(int x0, int y0, int w, int h) {
         }
         int xs = x0 + inset;
         int xe = x1 - inset;
-        /* smooth 10-step gradient, darker top -> lighter bottom */
-        u8 body = (u8)(GLASS_GRAD0 + (ry * (GLASS_STEPS - 1)) / (h - 1));
+        u8 c;
+        if (y == y0) {
+            c = grad_slot(0);                        /* light top rim    */
+        } else if (y == y1) {
+            c = grad_slot(GLASS_STEPS - 1);          /* dark bottom rim  */
+        } else {
+            /* one gradient color per pixel: 38 body steps spread over
+             * the interior rows, rim rows use the extreme steps */
+            int hb = h - 2;
+            int ryi = ry - 1;
+            int idx = 1 + (ryi * (GLASS_STEPS - 3)) / (hb - 1);
+            c = grad_slot(idx);
+        }
         for (int x = xs; x <= xe; x++) {
-            bmp[y * BMP_W + x] =
-                (y == y0 || y == y1 || x == xs || x == xe) ? GLASS_RIM : body;
+            bmp[y * BMP_W + x] = c;
         }
     }
 }
@@ -81,13 +96,17 @@ static void bmp_px8(int x, int y, u8 c) {
     bmp_gfx[cur_scr][y * BMP_W + x] = c;
 }
 
-/* 5 gradient steps per hue (palette entries 33..52): red, blue, yellow,
- * green — each 5 consecutive entries, light -> dark */
+/* 14 gradient steps per hue (one per icon row): red, blue, yellow,
+ * green — light -> dark */
 static const u8* hue_table(UiColor c) {
-    static const u8 red[5] = {33, 34, 35, 36, 37};
-    static const u8 blue[5] = {38, 39, 40, 41, 42};
-    static const u8 yellow[5] = {43, 44, 45, 46, 49};
-    static const u8 green[5] = {50, 51, 52, 53, 54};
+    static const u8 red[14] =
+        {81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94};
+    static const u8 blue[14] =
+        {97, 98, 99, 100, 101, 102, 103, 104, 105, 106, 107, 108, 109, 110};
+    static const u8 yellow[14] =
+        {113, 114, 115, 116, 117, 118, 119, 120, 121, 122, 123, 124, 125, 126};
+    static const u8 green[14] =
+        {129, 130, 131, 132, 133, 134, 135, 136, 137, 138, 139, 140, 141, 142};
     switch (c) {
         case UI_RED:
         case UI_BRIGHT_RED:
@@ -115,13 +134,9 @@ static int in_rrect(int x, int y, int rx0, int ry0, int rw, int rh, int r) {
     return 1;
 }
 
-/* vertical band index 0..4 (light top -> dark bottom) inside a 16px icon */
+/* vertical gradient index 0..13 (one color per icon row) */
 static int icon_band(int y) {
-    if (y < 3) return 0;
-    if (y < 7) return 1;
-    if (y < 11) return 2;
-    if (y < 14) return 3;
-    return 4;
+    return (y * 13) / 15;
 }
 
 /* glossy ball (record dot) */
@@ -132,8 +147,8 @@ static void icon_ball(int x0, int y0, const u8* sh) {
             int fy = y * 2 - 15;
             if (fx * fx + fy * fy > 225) continue;
             int d = fx + fy + 30;          /* 0 (top-left) .. 60 */
-            int idx = (d * 4) / 60;        /* 0..4 */
-            if (idx > 4) idx = 4;
+            int idx = (d * 13) / 60;       /* 0..13 */
+            if (idx > 13) idx = 13;
             u8 c = sh[idx];
             int sx = fx + 8;
             int sy = fy + 10;
@@ -324,36 +339,36 @@ static void apply_theme(u16* pal) {
         pal[b * 16 + 0] = THEME_BG;
         pal[b * 16 + 15] = theme_text[b];
     }
-    /* photo-style glass: smooth 10-step gradient (dark gray, slightly
-     * blue tinted, darker top -> lighter bottom) + light rim */
-    static const u16 glass_grad[GLASS_STEPS] = {
-        RGB15(2, 2, 3), RGB15(2, 2, 4), RGB15(2, 3, 4), RGB15(3, 3, 5),
-        RGB15(3, 4, 5), RGB15(4, 4, 6), RGB15(4, 4, 7), RGB15(4, 5, 7),
-        RGB15(5, 5, 8), RGB15(5, 6, 9)
-    };
-    for (int i = 0; i < GLASS_STEPS; i++) pal[GLASS_GRAD0 + i] = glass_grad[i];
-    pal[GLASS_RIM] = RGB15(7, 8, 9);
+    /* glass: smooth 40-step gradient, light gray-blue top -> dark bottom,
+     * one palette entry per step so each color is 1 pixel tall */
+    for (int i = 0; i < GLASS_STEPS; i++) {
+        int r = 6 - (4 * i) / (GLASS_STEPS - 1);
+        int g = 7 - (5 * i) / (GLASS_STEPS - 1);
+        int b = 8 - (5 * i) / (GLASS_STEPS - 1);
+        pal[grad_slot(i)] = RGB15(r, g, b);
+    }
     pal[GLASS_WHITE] = RGB15(31, 31, 31);
-    /* glossy icon hues, 5 gradient steps each (light -> dark). Entries
-     * 47 (bank-2 text) and 48 (bank-3 backdrop) are console-reserved and
-     * skipped. */
-    static const u16 hue_shades[20] = {
-        /* red    */ RGB15(31, 14, 14), RGB15(31, 8, 9),  RGB15(28, 4, 6),
-                     RGB15(21, 1, 3),   RGB15(14, 0, 2),
-        /* blue   */ RGB15(14, 25, 31), RGB15(9, 20, 30), RGB15(4, 15, 27),
-                     RGB15(2, 10, 21),  RGB15(1, 6, 15),
-        /* yellow */ RGB15(31, 30, 14), RGB15(31, 26, 8), RGB15(28, 20, 4),
-                     RGB15(21, 13, 2),  RGB15(15, 8, 1),
-        /* green  */ RGB15(14, 31, 16), RGB15(9, 29, 12), RGB15(5, 25, 9),
-                     RGB15(2, 19, 6),   RGB15(1, 13, 4)
+    /* glossy icon hues: smooth 14-step vertical gradients (one palette
+     * entry per icon row), light top -> dark bottom, one hue per free
+     * palette bank (banks 5-8) */
+    static const int hue_ranges[4][7] = {
+        /* r0 g0 b0   r1 g1 b1   slot */
+        { 31, 14, 14,  14,  0,  2,  81 },  /* red    */
+        { 14, 25, 31,   1,  6, 15,  97 },  /* blue   */
+        { 31, 30, 14,  15,  8,  1, 113 },  /* yellow */
+        { 14, 31, 16,   1, 13,  4, 129 }   /* green  */
     };
-    static const u8 hue_slots[20] = {
-        33, 34, 35, 36, 37,   /* red   */
-        38, 39, 40, 41, 42,   /* blue  */
-        43, 44, 45, 46, 49,   /* yellow */
-        50, 51, 52, 53, 54    /* green */
-    };
-    for (int i = 0; i < 20; i++) pal[hue_slots[i]] = hue_shades[i];
+    for (int hi = 0; hi < 4; hi++) {
+        for (int i = 0; i < 14; i++) {
+            int r = hue_ranges[hi][0] +
+                    ((hue_ranges[hi][3] - hue_ranges[hi][0]) * i) / 13;
+            int g = hue_ranges[hi][1] +
+                    ((hue_ranges[hi][4] - hue_ranges[hi][1]) * i) / 13;
+            int b = hue_ranges[hi][2] +
+                    ((hue_ranges[hi][5] - hue_ranges[hi][2]) * i) / 13;
+            pal[hue_ranges[hi][6] + i] = RGB15(r, g, b);
+        }
+    }
 }
 
 void ui_init(void) {
