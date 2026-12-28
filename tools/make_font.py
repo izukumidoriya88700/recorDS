@@ -315,6 +315,15 @@ def main():
     if len(data) != FONT_BYTES:
         sys.exit("font file too small")
 
+    # The libnds default font encodes glyph pixels as nibble value 1 and is
+    # normally binarized to 15 by consoleInit (convertSingleColor). The app
+    # loads the font raw (convertSingleColor = false) so the glass glyphs can
+    # use palette levels 1-4, so normalize every nonzero nibble to 15 here.
+    for i in range(FONT_BYTES):
+        lo = data[i] & 0xF
+        hi = data[i] >> 4
+        data[i] = (0xF if lo else 0) | ((0xF if hi else 0) << 4)
+
     for code, rows in sorted(ICONS.items()):
         if code in BANNED:
             sys.exit("icon codepoint 0x%02X is intercepted by consolePrintChar" % code)

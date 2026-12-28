@@ -67,7 +67,9 @@ void ui_init(void) {
     font.bpp = 4;
     font.asciiOffset = 0;
     font.numChars = 128;
-    font.convertSingleColor = true;
+    /* raw 4bpp copy: keeps the glass glyphs' palette levels 1-4 (the font
+     * generator already normalized text pixels to 15) */
+    font.convertSingleColor = false;
     consoleSelect(&top_console);
     consoleSetFont(&top_console, &font);
     consoleSelect(&bottom_console);
