@@ -440,12 +440,15 @@ void ui_color(UiColor c) {
     printf("\x1b[%dm", c);
 }
 
+/* NOTE: the libnds console ANSI cursor sequence (\x1b[y;xH) is 0-BASED
+ * (it assigns cursorY/cursorX directly from the parameters), so all
+ * positions are emitted without the usual +1 terminal offset. */
 void ui_print_at(int row, int col, const char* s) {
-    printf("\x1b[%d;%dH%s", row + 1, col + 1, s);
+    printf("\x1b[%d;%dH%s", row, col, s);
 }
 
 void ui_print_at_c(int row, int col, UiColor c, const char* s) {
-    printf("\x1b[%d;%dH\x1b[%dm%s", row + 1, col + 1, c, s);
+    printf("\x1b[%d;%dH\x1b[%dm%s", row, col, c, s);
 }
 
 static void ui_print_text_centered(int row, int col_start, int inner, const char* label) {
@@ -455,7 +458,7 @@ static void ui_print_text_centered(int row, int col_start, int inner, const char
     int right = inner - pad - len;
     if (right < 0) right = 0;
 
-    printf("\x1b[%d;%dH", row + 1, col_start + 1);
+    printf("\x1b[%d;%dH", row, col_start);
     for (int i = 0; i < pad; i++) iprintf(" ");
     printf("\x1b[%dm%s", UI_LABEL, label);
     for (int i = 0; i < right; i++) iprintf(" ");
@@ -464,14 +467,14 @@ static void ui_print_text_centered(int row, int col_start, int inner, const char
 static void ui_print_icon_centered(int row, int col_start, int inner, int icon,
                                    UiColor icon_color) {
     int col = col_start + (inner - 1) / 2;
-    printf("\x1b[%d;%dH\x1b[%dm%c", row + 1, col + 1, icon_color, icon);
+    printf("\x1b[%d;%dH\x1b[%dm%c", row, col, icon_color, icon);
 }
 
 static int ui_print_left(int row, int col_start, int inner, int icon,
                           UiColor icon_color, const char* label, int glass) {
     int len = (int)strlen(label);
     int used = 2 + (icon >= 0 ? (glass ? 3 : 2) : 0) + len;
-    printf("\x1b[%d;%dH", row + 1, col_start + 1);
+    printf("\x1b[%d;%dH", row, col_start);
     iprintf("  ");
     int icon_px = -1;
     if (icon >= 0) {
@@ -500,7 +503,7 @@ static int ui_print_centered(int row, int col_start, int inner, int icon,
     int right = inner - pad - total;
     if (right < 0) right = 0;
 
-    printf("\x1b[%d;%dH", row + 1, col_start + 1);
+    printf("\x1b[%d;%dH", row, col_start);
     for (int i = 0; i < pad; i++) iprintf(" ");
     int icon_px = -1;
     if (icon >= 0) {
@@ -576,14 +579,14 @@ static void ui_button_style(int row, int height, int col_start, int col_end, int
     UiColor frame = UI_DIM;
 
     ui_color(frame);
-    printf("\x1b[%d;%dH%c", row + 1, col_start + 1, ICON_CORNER_TL);
+    printf("\x1b[%d;%dH%c", row, col_start, ICON_CORNER_TL);
     for (int c = 0; c < inner; c++) iprintf("%c", ICON_HLINE_TOP);
     iprintf("%c", ICON_CORNER_TR);
 
     for (int r = row + 1; r < row_end; r++) {
         int k = r - (row + 1);
         ui_color(frame);
-        printf("\x1b[%d;%dH%c", r + 1, col_start + 1, ICON_VLINE);
+        printf("\x1b[%d;%dH%c", r, col_start, ICON_VLINE);
         if (stacked) {
             if (icon >= 0 && k == mid - 1) {
                 ui_print_icon_centered(r, col_start + 1, inner, icon, icon_color);
@@ -603,11 +606,11 @@ static void ui_button_style(int row, int height, int col_start, int col_end, int
             for (int c = 0; c < inner; c++) iprintf(" ");
         }
         ui_color(frame);
-        printf("\x1b[%d;%dH%c", r + 1, col_end + 1, ICON_VLINE);
+        printf("\x1b[%d;%dH%c", r, col_end, ICON_VLINE);
     }
 
     ui_color(frame);
-    printf("\x1b[%d;%dH%c", row_end + 1, col_start + 1, ICON_CORNER_BL);
+    printf("\x1b[%d;%dH%c", row_end, col_start, ICON_CORNER_BL);
     for (int c = 0; c < inner; c++) iprintf("%c", ICON_HLINE_BOT);
     iprintf("%c", ICON_CORNER_BR);
 }
