@@ -88,7 +88,7 @@ static void draw_menu(void) {
     if (!sd_ok) {
         ui_print_at_c(6, 1, UI_BRIGHT_RED, tr(STR_SD_ERROR));
     } else {
-        ui_print_at_c(6, 1, UI_BRIGHT_GREEN, "\001 ");
+        ui_glass_icon_at(44, 8, ICON_DOT_BIG, UI_BRIGHT_GREEN);
         ui_print_at_c(6, 3, UI_GREEN, tr(STR_READY));
         u64 total, avail;
         char ts[24], as[24], line[64];

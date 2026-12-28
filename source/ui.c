@@ -164,30 +164,28 @@ static void icon_square(int x0, int y0, const u8* sh, int with_mic) {
     for (int y = 0; y < 16; y++) {
         for (int x = 0; x < 16; x++) {
             if (!in_rrect(x, y, 0, 0, 16, 16, 4)) continue;
-            u8 c = sh[icon_band(y)];
-            int sx = x - 2;
-            int sy = y - 2;
-            if (sx * sx + sy * sy <= 3) c = GLASS_WHITE;   /* corner shine */
-            bmp_px8(x0 + x, y0 + y, c);
+            bmp_px8(x0 + x, y0 + y, sh[icon_band(y)]);
         }
     }
     if (!with_mic) return;
-    /* white microphone */
+    /* white microphone, classic proportions */
     for (int y = 2; y <= 8; y++)                           /* capsule */
-        for (int x = 5; x <= 10; x++)
-            if (in_rrect(x, y, 5, 2, 6, 7, 2)) bmp_px8(x0 + x, y0 + y, GLASS_WHITE);
-    for (int y = 7; y <= 11; y++) {                        /* U-bracket */
+        for (int x = 6; x <= 9; x++)
+            if (in_rrect(x, y, 6, 2, 4, 7, 2)) bmp_px8(x0 + x, y0 + y, GLASS_WHITE);
+    bmp_px8(x0 + 5, y0 + 3, GLASS_WHITE);                  /* arc corners */
+    bmp_px8(x0 + 10, y0 + 3, GLASS_WHITE);
+    for (int y = 4; y <= 10; y++) {                        /* U-bracket */
         bmp_px8(x0 + 4, y0 + y, GLASS_WHITE);
         bmp_px8(x0 + 11, y0 + y, GLASS_WHITE);
     }
     for (int x = 5; x <= 10; x++)                          /* bracket bottom */
-        bmp_px8(x0 + x, y0 + 11, GLASS_WHITE);
-    for (int y = 12; y <= 13; y++) {                       /* stem */
+        bmp_px8(x0 + x, y0 + 10, GLASS_WHITE);
+    for (int y = 11; y <= 12; y++) {                       /* stem */
         bmp_px8(x0 + 7, y0 + y, GLASS_WHITE);
         bmp_px8(x0 + 8, y0 + y, GLASS_WHITE);
     }
     for (int x = 5; x <= 10; x++)                          /* base */
-        bmp_px8(x0 + x, y0 + 14, GLASS_WHITE);
+        bmp_px8(x0 + x, y0 + 13, GLASS_WHITE);
 }
 
 /* glossy gear (settings) with a transparent center hole */
@@ -305,6 +303,14 @@ static void glass_icon(int icon, int x, int y, UiColor color) {
             break;
     }
 }
+
+/* draws a glossy bitmap icon at an arbitrary pixel position of the
+ * current screen (used for status marks like the green "ready" dot on
+ * the top screen) */
+void ui_glass_icon_at(int y, int x, int icon, UiColor color) {
+    glass_icon(icon, x, y, color);
+}
+
 
 /* draws a glass panel (button background without label) on the current
  * screen — used for the settings rows */
