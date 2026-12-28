@@ -9,14 +9,15 @@ static PrintConsole top_console;
 static PrintConsole bottom_console;
 
 static void ui_button_style(int row, int height, int col_start, int col_end, int icon,
-                            UiColor icon_color, const char* label, int left_align);
+                            UiColor icon_color, const char* label, int left_align,
+                            int glass);
 
 #define THEME_BG RGB15(1, 2, 4)
 
 /* entry 15 of each palette bank, banks 0..15 in ANSI code order
  * (30-37 -> 0-7, 40-47 -> 8-15, 39 -> 15) */
 static const u16 theme_text[16] = {
-    RGB15(27, 28, 30),  /* 30  black    -> light          */
+    RGB15(19, 24, 31),  /* 30  glass border (soft ice blue)   */
     RGB15(31, 10, 12),  /* 31  red                        */
     RGB15(8, 28, 14),   /* 32  green                      */
     RGB15(31, 25, 6),   /* 33  yellow                     */
@@ -39,6 +40,12 @@ static void apply_theme(u16* pal) {
         pal[b * 16 + 0] = THEME_BG;
         pal[b * 16 + 15] = theme_text[b];
     }
+    /* glass shading bank (bank 0, ANSI 30): gradient entries used by the
+     * glass fill glyphs; entry 15 is the soft ice-blue border */
+    pal[0 * 16 + 1] = RGB15(24, 28, 31);  /* specular highlight line  */
+    pal[0 * 16 + 2] = RGB15(6, 10, 20);   /* glass body               */
+    pal[0 * 16 + 3] = RGB15(2, 3, 8);     /* dark bottom edge         */
+    pal[0 * 16 + 4] = RGB15(13, 17, 27);  /* fade below the highlight */
 }
 
 void ui_init(void) {
@@ -152,38 +159,68 @@ void ui_button(int row, int height, int icon, UiColor icon_color, const char* la
     ui_button_cols(row, height, 1, 30, icon, icon_color, label);
 }
 
+void ui_button_glass(int row, int height, int icon, UiColor icon_color, const char* label) {
+    ui_button_style(row, height, 1, 30, icon, icon_color, label, 0, 1);
+}
+
+void ui_button_glass_left(int row, int height, int icon, UiColor icon_color, const char* label) {
+    ui_button_style(row, height, 2, 30, icon, icon_color, label, 1, 1);
+}
+
 void ui_button_left(int row, int height, int icon, UiColor icon_color, const char* label) {
     ui_button_left_cols(row, height, 2, 30, icon, icon_color, label);
 }
 
 void ui_button_left_cols(int row, int height, int col_start, int col_end, int icon,
                          UiColor icon_color, const char* label) {
-    ui_button_style(row, height, col_start, col_end, icon, icon_color, label, 1);
+    ui_button_style(row, height, col_start, col_end, icon, icon_color, label, 1, 0);
 }
 
 void ui_button_cols(int row, int height, int col_start, int col_end, int icon,
                     UiColor icon_color, const char* label) {
-    ui_button_style(row, height, col_start, col_end, icon, icon_color, label, 0);
+    ui_button_style(row, height, col_start, col_end, icon, icon_color, label, 0, 0);
 }
 
 static void ui_button_style(int row, int height, int col_start, int col_end, int icon,
-                            UiColor icon_color, const char* label, int left_align) {
+                            UiColor icon_color, const char* label, int left_align,
+                            int glass) {
     if (height < 2) height = 2;
     int row_end = row + height - 1;
     int inner = col_end - col_start - 1;
-    int stacked = height >= 4;
+    int stacked = !glass && height >= 4;
     int mid = (height - 2) / 2;
+    UiColor frame = glass ? UI_GLASS : UI_DIM;
 
-    ui_color(UI_DIM);
+    ui_color(frame);
     printf("\x1b[%d;%dH%c", row + 1, col_start + 1, ICON_CORNER_TL);
     for (int c = 0; c < inner; c++) iprintf("%c", ICON_HLINE_TOP);
     iprintf("%c", ICON_CORNER_TR);
 
+    /* glass layout: highlight band on top, dark edge at the bottom, the
+     * label floats on the plain background between them */
+    int n = height - 2;
+    int content_k = glass ? (n >= 2 ? 1 : 0) : 0;
+
     for (int r = row + 1; r < row_end; r++) {
         int k = r - (row + 1);
-        ui_color(UI_DIM);
+        ui_color(frame);
         printf("\x1b[%d;%dH%c", r + 1, col_start + 1, ICON_VLINE);
-        if (stacked) {
+        if (glass) {
+            if (k == content_k) {
+                if (left_align) {
+                    ui_print_left(r, col_start + 1, inner, icon, icon_color, label);
+                } else {
+                    ui_print_centered(r, col_start + 1, inner, icon, icon_color, label);
+                }
+            } else {
+                char fill = (k == 0) ? ICON_GLASS_TOP
+                          : (k == n - 1) ? ICON_GLASS_BOT
+                          : ICON_GLASS_MID;
+                ui_color(UI_GLASS);
+                printf("\x1b[%d;%dH", r + 1, col_start + 2);
+                for (int c = 0; c < inner; c++) iprintf("%c", fill);
+            }
+        } else if (stacked) {
             if (icon >= 0 && k == mid - 1) {
                 ui_print_icon_centered(r, col_start + 1, inner, icon, icon_color);
             } else if (k == mid) {
@@ -200,11 +237,11 @@ static void ui_button_style(int row, int height, int col_start, int col_end, int
         } else {
             for (int c = 0; c < inner; c++) iprintf(" ");
         }
-        ui_color(UI_DIM);
+        ui_color(frame);
         printf("\x1b[%d;%dH%c", r + 1, col_end + 1, ICON_VLINE);
     }
 
-    ui_color(UI_DIM);
+    ui_color(frame);
     printf("\x1b[%d;%dH%c", row_end + 1, col_start + 1, ICON_CORNER_BL);
     for (int c = 0; c < inner; c++) iprintf("%c", ICON_HLINE_BOT);
     iprintf("%c", ICON_CORNER_BR);

@@ -6,6 +6,7 @@
 /* ANSI color codes mapped onto the 16 console palette banks.
  * The actual colors are set by ui_init() (dark theme) in both BG palettes. */
 typedef enum {
+    UI_GLASS          = 30, /* glass shading bank (borders + fills) */
     UI_TEXT           = 39, /* bright white (default) */
     UI_LABEL          = 37, /* soft white for button labels */
     UI_DIM            = 40, /* dim gray for borders and hints */
@@ -36,6 +37,8 @@ void ui_button_cols(int row, int height, int col_start, int col_end, int icon,
 void ui_button_left(int row, int height, int icon, UiColor icon_color, const char* label);
 void ui_button_left_cols(int row, int height, int col_start, int col_end, int icon,
                          UiColor icon_color, const char* label);
+void ui_button_glass(int row, int height, int icon, UiColor icon_color, const char* label);
+void ui_button_glass_left(int row, int height, int icon, UiColor icon_color, const char* label);
 bool ui_touch_hits(int px, int py, int row, int height);
 int ui_touch_col(int px);
 int ui_touch_row(int py);

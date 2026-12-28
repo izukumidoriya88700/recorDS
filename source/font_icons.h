@@ -29,7 +29,10 @@ enum {
     ICON_CORNER_BR = 0x1A,
     ICON_HLINE_TOP = 0x1C,
     ICON_HLINE_BOT = 0x1D,
-    ICON_VLINE     = 0x1E
+    ICON_VLINE     = 0x1E,
+    ICON_GLASS_TOP = 0x0B, /* glass fill: highlight line + fade */
+    ICON_GLASS_BOT = 0x0C, /* glass fill: body + dark bottom edge */
+    ICON_GLASS_MID = 0x7F  /* glass fill: plain body */
 };
 
 #endif

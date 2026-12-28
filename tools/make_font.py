@@ -240,6 +240,36 @@ ICONS = {
         "........",
         "########",
     ],
+    0x0B: [  # glass fill, top band: highlight line then fade (levels 1/4/2)
+        "11111111",
+        "44444444",
+        "22222222",
+        "22222222",
+        "22222222",
+        "22222222",
+        "22222222",
+        "22222222",
+    ],
+    0x0C: [  # glass fill, bottom band: body then dark bottom edge (2/3)
+        "22222222",
+        "22222222",
+        "22222222",
+        "22222222",
+        "22222222",
+        "22222222",
+        "33333333",
+        "33333333",
+    ],
+    0x7F: [  # glass fill, plain body (level 2)
+        "22222222",
+        "22222222",
+        "22222222",
+        "22222222",
+        "22222222",
+        "22222222",
+        "22222222",
+        "22222222",
+    ],
     0x1E: [  # vertical border line (left edge)
         "#.......",
         "#.......",
@@ -253,20 +283,25 @@ ICONS = {
 }
 
 
+LEVELS = {".": 0, "1": 1, "2": 2, "3": 3, "4": 4, "#": 15}
+
+
 def glyph_bytes(rows):
     """Encode an 8x8 bitmap into the 32-byte 4bpp tile used by libnds.
 
     Row r occupies bytes [r*4, r*4+4). Pixel x lives in byte x>>1,
     low nibble for even x (leftmost), high nibble for odd x.
-    Nonzero nibble -> color 15 (converted font uses 0 or 15 only).
+    '#' -> color 15; '.' -> 0 (transparent/background); '1'-'4' ->
+    palette entries 1-4 (used by the glass shading bank).
     """
     out = bytearray(BLOCK)
     for r, row in enumerate(rows):
-        if len(row) != 8 or any(ch not in "#." for ch in row):
+        if len(row) != 8 or any(ch not in LEVELS for ch in row):
             raise ValueError("bad bitmap row: %r" % (row,))
         for x, ch in enumerate(row):
-            if ch == "#":
-                out[r * 4 + (x >> 1)] |= 0xF << ((x % 2) * 4)
+            v = LEVELS[ch]
+            if v:
+                out[r * 4 + (x >> 1)] |= v << ((x % 2) * 4)
     return bytes(out)
 
 

@@ -37,6 +37,8 @@ tous les boutons), 5 langues (Francais, English, Espanol, Italiano, Deutsch).
 - Theme sombre : fond bleu-nuit, textes clairs, accents colores (rouge pour
   l'enregistrement, vert pour la lecture, jaune pour la pause...).
 - Boutons avec coins arrondis (glyphes dedies dans la police, pas d'ASCII).
+- Effet verre/aero sur les boutons principaux : bandeau de reflet en haut,
+  ombre en bas, bordure glacee (tuiles degradees + palette dediee).
 - Infos carte SD sur l'ecran du haut : espace total/libre et duree maximale d'enregistrement selon le stockage restant.
 - Icones dessinees dans la police console (8x8) : point rouge (rec), carre
   (stop), barres (pause), triangle (lecture), engrenage, note de musique,
