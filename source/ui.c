@@ -8,6 +8,9 @@
 static PrintConsole top_console;
 static PrintConsole bottom_console;
 
+static void ui_button_style(int row, int height, int col_start, int col_end, int icon,
+                            UiColor icon_color, const char* label, int left_align);
+
 #define THEME_BG RGB15(1, 2, 4)
 
 /* entry 15 of each palette bank, banks 0..15 in ANSI code order
@@ -110,6 +113,19 @@ static void ui_print_icon_centered(int row, int col_start, int inner, int icon,
     printf("\x1b[%d;%dH\x1b[%dm%c", row + 1, col + 1, icon_color, icon);
 }
 
+static void ui_print_left(int row, int col_start, int inner, int icon,
+                          UiColor icon_color, const char* label) {
+    int len = (int)strlen(label);
+    int used = 2 + (icon >= 0 ? 2 : 0) + len;
+    printf("\x1b[%d;%dH", row + 1, col_start + 1);
+    iprintf("  ");
+    if (icon >= 0) {
+        printf("\x1b[%dm%c ", icon_color, icon);
+    }
+    printf("\x1b[%dm%s", UI_LABEL, label);
+    for (int i = used; i < inner; i++) iprintf(" ");
+}
+
 static void ui_print_centered(int row, int col_start, int inner, int icon,
                               UiColor icon_color, const char* label) {
     int len = (int)strlen(label);
@@ -136,8 +152,22 @@ void ui_button(int row, int height, int icon, UiColor icon_color, const char* la
     ui_button_cols(row, height, 1, 30, icon, icon_color, label);
 }
 
+void ui_button_left(int row, int height, int icon, UiColor icon_color, const char* label) {
+    ui_button_left_cols(row, height, 2, 30, icon, icon_color, label);
+}
+
+void ui_button_left_cols(int row, int height, int col_start, int col_end, int icon,
+                         UiColor icon_color, const char* label) {
+    ui_button_style(row, height, col_start, col_end, icon, icon_color, label, 1);
+}
+
 void ui_button_cols(int row, int height, int col_start, int col_end, int icon,
                     UiColor icon_color, const char* label) {
+    ui_button_style(row, height, col_start, col_end, icon, icon_color, label, 0);
+}
+
+static void ui_button_style(int row, int height, int col_start, int col_end, int icon,
+                            UiColor icon_color, const char* label, int left_align) {
     if (height < 2) height = 2;
     int row_end = row + height - 1;
     int inner = col_end - col_start - 1;
@@ -162,7 +192,11 @@ void ui_button_cols(int row, int height, int col_start, int col_end, int icon,
                 for (int c = 0; c < inner; c++) iprintf(" ");
             }
         } else if (k == 0) {
-            ui_print_centered(r, col_start + 1, inner, icon, icon_color, label);
+            if (left_align) {
+                ui_print_left(r, col_start + 1, inner, icon, icon_color, label);
+            } else {
+                ui_print_centered(r, col_start + 1, inner, icon, icon_color, label);
+            }
         } else {
             for (int c = 0; c < inner; c++) iprintf(" ");
         }

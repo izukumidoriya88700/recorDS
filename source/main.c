@@ -106,10 +106,10 @@ static void draw_menu(void) {
 
     ui_use_bottom();
     ui_clear();
-    ui_button(2, 4, ICON_DOT_BIG, UI_BRIGHT_RED, tr(STR_RECORD));
-    ui_button(7, 4, ICON_NOTE, UI_CYAN, tr(STR_RECORDINGS));
-    ui_button(12, 4, ICON_GEAR, UI_YELLOW, tr(STR_SETTINGS));
-    ui_button(17, 4, ICON_CLOSE, UI_BRIGHT_RED, tr(STR_EXIT));
+    ui_button_left(3, 3, ICON_DOT_BIG, UI_BRIGHT_RED, tr(STR_RECORD));
+    ui_button_left(8, 3, ICON_STOP, UI_BLUE, tr(STR_RECORDINGS));
+    ui_button_left(13, 3, ICON_GEAR, UI_BLUE, tr(STR_SETTINGS));
+    ui_button_left(18, 3, ICON_CLOSE, UI_BRIGHT_RED, tr(STR_EXIT));
 }
 
 static void draw_rec_screen(void) {
@@ -540,19 +540,19 @@ static void handle_name_touch(int px, int py) {
 
 static void handle_menu_touch(int px, int py) {
     if (!sd_ok) return;
-    if (ui_touch_hits(px, py, 2, 4)) {
+    if (ui_touch_hits(px, py, 3, 3)) {
         state = ST_REC;
         draw_rec_screen();
-    } else if (ui_touch_hits(px, py, 7, 4)) {
+    } else if (ui_touch_hits(px, py, 8, 3)) {
         player_stop();
         playing_idx = -1;
         scan_files();
         state = ST_LIST;
         draw_list();
-    } else if (ui_touch_hits(px, py, 12, 4)) {
+    } else if (ui_touch_hits(px, py, 13, 3)) {
         state = ST_SETTINGS;
         draw_settings();
-    } else if (ui_touch_hits(px, py, 17, 4)) {
+    } else if (ui_touch_hits(px, py, 18, 3)) {
         quit_requested = true;
     }
 }
