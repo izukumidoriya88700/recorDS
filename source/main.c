@@ -109,7 +109,7 @@ static void draw_menu(void) {
     ui_button_glass_left(2, 5, ICON_DOT_BIG, UI_BRIGHT_RED, tr(STR_RECORD));
     ui_button_glass_left(8, 5, ICON_MIC, UI_BLUE, tr(STR_RECORDINGS));
     ui_button_glass_left(14, 5, ICON_GEAR, UI_BLUE, tr(STR_SETTINGS));
-    ui_button(20, 3, ICON_CLOSE, UI_BRIGHT_RED, tr(STR_EXIT));
+    ui_button_glass(20, 3, ICON_CLOSE, UI_BRIGHT_RED, tr(STR_EXIT));
 }
 
 static void draw_rec_screen(void) {
@@ -274,6 +274,12 @@ static void draw_settings(void) {
 
     ui_use_bottom();
     ui_clear();
+    /* glass panels behind each setting row (same zones as the touch
+     * handler: rows 1-3, 5-7, 9-11, 13-15) */
+    ui_glass_panel(1, 3, 0, 31);
+    ui_glass_panel(5, 3, 0, 31);
+    ui_glass_panel(9, 3, 0, 31);
+    ui_glass_panel(13, 3, 0, 31);
     ui_print_at_c(1, 1, UI_CYAN, "\007 ");
     ui_print_at_c(1, 3, UI_DIM, tr(STR_SET_FORMAT));
     ui_print_at_c(2, 3, UI_TEXT, fmt_val);
@@ -286,7 +292,7 @@ static void draw_settings(void) {
     ui_print_at_c(13, 1, UI_BRIGHT_MAGENTA, "\024 ");
     ui_print_at_c(13, 3, UI_DIM, tr(STR_SET_LANG));
     ui_print_at_c(14, 3, UI_TEXT, lang_native_name((Lang)g_settings.lang));
-    ui_button(18, 3, ICON_BACK, UI_DIM, tr(STR_BACK));
+    ui_button_glass(18, 3, ICON_BACK, UI_BLUE, tr(STR_BACK));
 }
 
 static void draw_name_screen(void) {

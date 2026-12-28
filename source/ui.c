@@ -27,18 +27,12 @@ static void ui_button_style(int row, int height, int col_start, int col_end, int
 
 /* glass shading palette entries (free slots of the palette: the console
  * only uses entry 0 (backdrop) and entry 15 of each 16-color bank).
- * Photo style: dark gray glass, light rim, subtle top-dark/bottom-light
- * gradient. */
-#define GLASS_RIM 1    /* light gray rim            */
-#define GLASS_TOP 2    /* darker top interior       */
-#define GLASS_MID 3    /* body                      */
-#define GLASS_BOT 4    /* lighter bottom interior   */
-#define GLASS_WHITE 29 /* specular white (icons)    */
-/* glossy icon shades: 4 hues x 3 gradient steps (light/mid/dark) */
-#define HUE_RED 17
-#define HUE_BLUE 20
-#define HUE_YELLOW 23
-#define HUE_GREEN 26
+ * Photo style: dark gray glass, light rim, smooth 10-step top-dark /
+ * bottom-light gradient. */
+#define GLASS_GRAD0 1  /* first of the 10 gradient steps (bank 0)  */
+#define GLASS_STEPS 10
+#define GLASS_RIM 11   /* light gray rim (bank 0)                   */
+#define GLASS_WHITE 55 /* specular white (icons, bank 3)            */
 
 static u8* bmp_gfx[2]; /* [0] main engine (top), [1] sub engine (bottom) */
 static int cur_scr;    /* currently selected screen (0 top / 1 bottom)   */
@@ -71,14 +65,8 @@ static void glass_rect(int x0, int y0, int w, int h) {
         }
         int xs = x0 + inset;
         int xe = x1 - inset;
-        u8 body;
-        if (ry <= h / 4) {
-            body = GLASS_TOP;
-        } else if (ry <= h * 3 / 4) {
-            body = GLASS_MID;
-        } else {
-            body = GLASS_BOT;
-        }
+        /* smooth 10-step gradient, darker top -> lighter bottom */
+        u8 body = (u8)(GLASS_GRAD0 + (ry * (GLASS_STEPS - 1)) / (h - 1));
         for (int x = xs; x <= xe; x++) {
             bmp[y * BMP_W + x] =
                 (y == y0 || y == y1 || x == xs || x == xe) ? GLASS_RIM : body;
@@ -93,20 +81,25 @@ static void bmp_px8(int x, int y, u8 c) {
     bmp_gfx[cur_scr][y * BMP_W + x] = c;
 }
 
-/* hue of an icon from its console color (base palette entry) */
-static int icon_hue(UiColor c) {
+/* 5 gradient steps per hue (palette entries 33..52): red, blue, yellow,
+ * green — each 5 consecutive entries, light -> dark */
+static const u8* hue_table(UiColor c) {
+    static const u8 red[5] = {33, 34, 35, 36, 37};
+    static const u8 blue[5] = {38, 39, 40, 41, 42};
+    static const u8 yellow[5] = {43, 44, 45, 46, 49};
+    static const u8 green[5] = {50, 51, 52, 53, 54};
     switch (c) {
         case UI_RED:
         case UI_BRIGHT_RED:
-            return HUE_RED;
+            return red;
         case UI_YELLOW:
         case UI_BRIGHT_YELLOW:
-            return HUE_YELLOW;
+            return yellow;
         case UI_GREEN:
         case UI_BRIGHT_GREEN:
-            return HUE_GREEN;
+            return green;
         default:
-            return HUE_BLUE;
+            return blue;
     }
 }
 
@@ -122,28 +115,26 @@ static int in_rrect(int x, int y, int rx0, int ry0, int rw, int rh, int r) {
     return 1;
 }
 
-/* shade by vertical position inside a 16px icon: light top, dark bottom */
-static u8 icon_shade(int y, int base) {
-    if (y < 5) return (u8)base;
-    if (y < 11) return (u8)(base + 1);
-    return (u8)(base + 2);
+/* vertical band index 0..4 (light top -> dark bottom) inside a 16px icon */
+static int icon_band(int y) {
+    if (y < 3) return 0;
+    if (y < 7) return 1;
+    if (y < 11) return 2;
+    if (y < 14) return 3;
+    return 4;
 }
 
 /* glossy ball (record dot) */
-static void icon_ball(int x0, int y0, int base) {
+static void icon_ball(int x0, int y0, const u8* sh) {
     for (int y = 0; y < 16; y++) {
         for (int x = 0; x < 16; x++) {
             int fx = x * 2 - 15;
             int fy = y * 2 - 15;
             if (fx * fx + fy * fy > 225) continue;
-            u8 c;
-            if (fx + fy < -12) {
-                c = (u8)base;              /* lit top-left        */
-            } else if (fx + fy < 10) {
-                c = (u8)(base + 1);
-            } else {
-                c = (u8)(base + 2);        /* shaded bottom-right */
-            }
+            int d = fx + fy + 30;          /* 0 (top-left) .. 60 */
+            int idx = (d * 4) / 60;        /* 0..4 */
+            if (idx > 4) idx = 4;
+            u8 c = sh[idx];
             int sx = fx + 8;
             int sy = fy + 10;
             if (sx * sx + sy * sy <= 18) c = GLASS_WHITE;  /* shine */
@@ -152,35 +143,40 @@ static void icon_ball(int x0, int y0, int base) {
     }
 }
 
-/* glossy rounded square; with_mic adds the white microphone of the
- * mockup's recordings icon */
-static void icon_square(int x0, int y0, int base, int with_mic) {
+/* glossy rounded square; with_mic adds a clean white microphone
+ * (capsule + U-bracket + stem + base) like a voice-memo app icon */
+static void icon_square(int x0, int y0, const u8* sh, int with_mic) {
     for (int y = 0; y < 16; y++) {
         for (int x = 0; x < 16; x++) {
             if (!in_rrect(x, y, 0, 0, 16, 16, 4)) continue;
-            u8 c = icon_shade(y, base);
+            u8 c = sh[icon_band(y)];
             int sx = x - 2;
             int sy = y - 2;
-            if (sx * sx + sy * sy <= 4) c = GLASS_WHITE;   /* corner shine */
+            if (sx * sx + sy * sy <= 3) c = GLASS_WHITE;   /* corner shine */
             bmp_px8(x0 + x, y0 + y, c);
         }
     }
     if (!with_mic) return;
-    /* white microphone: capsule, stem, base arc */
-    for (int y = 3; y <= 8; y++)
-        for (int x = 6; x <= 9; x++)
-            if (in_rrect(x, y, 6, 3, 4, 6, 1)) bmp_px8(x0 + x, y0 + y, GLASS_WHITE);
-    for (int y = 9; y <= 10; y++) {
+    /* white microphone */
+    for (int y = 2; y <= 8; y++)                           /* capsule */
+        for (int x = 5; x <= 10; x++)
+            if (in_rrect(x, y, 5, 2, 6, 7, 2)) bmp_px8(x0 + x, y0 + y, GLASS_WHITE);
+    for (int y = 7; y <= 11; y++) {                        /* U-bracket */
+        bmp_px8(x0 + 4, y0 + y, GLASS_WHITE);
+        bmp_px8(x0 + 11, y0 + y, GLASS_WHITE);
+    }
+    for (int x = 5; x <= 10; x++)                          /* bracket bottom */
+        bmp_px8(x0 + x, y0 + 11, GLASS_WHITE);
+    for (int y = 12; y <= 13; y++) {                       /* stem */
         bmp_px8(x0 + 7, y0 + y, GLASS_WHITE);
         bmp_px8(x0 + 8, y0 + y, GLASS_WHITE);
     }
-    for (int x = 5; x <= 10; x++) bmp_px8(x0 + x, y0 + 11, GLASS_WHITE);
-    bmp_px8(x0 + 5, y0 + 10, GLASS_WHITE);
-    bmp_px8(x0 + 10, y0 + 10, GLASS_WHITE);
+    for (int x = 5; x <= 10; x++)                          /* base */
+        bmp_px8(x0 + x, y0 + 14, GLASS_WHITE);
 }
 
 /* glossy gear (settings) with a transparent center hole */
-static void icon_gear(int x0, int y0, int base) {
+static void icon_gear(int x0, int y0, const u8* sh) {
     for (int y = 0; y < 16; y++) {
         for (int x = 0; x < 16; x++) {
             int fx = x * 2 - 15;
@@ -194,7 +190,7 @@ static void icon_gear(int x0, int y0, int base) {
                 solid = 1;
             if (fx * fx + fy * fy <= 16) solid = 0;           /* hole    */
             if (!solid) continue;
-            u8 c = icon_shade(y, base);
+            u8 c = sh[icon_band(y)];
             int sx = fx + 7;
             int sy = fy + 8;
             if (sx * sx + sy * sy <= 10) c = GLASS_WHITE;     /* shine   */
@@ -203,14 +199,42 @@ static void icon_gear(int x0, int y0, int base) {
     }
 }
 
+/* glossy close X */
+static void icon_x(int x0, int y0, const u8* sh) {
+    for (int y = 2; y <= 13; y++) {
+        for (int x = 2; x <= 13; x++) {
+            int d1 = x - y;
+            int d2 = x + y - 15;
+            if (d1 >= -1 && d1 <= 1) {
+                bmp_px8(x0 + x, y0 + y, sh[icon_band(y)]);
+            } else if (d2 >= -1 && d2 <= 1) {
+                bmp_px8(x0 + x, y0 + y, sh[icon_band(y)]);
+            }
+        }
+    }
+}
+
+/* glossy back arrow (pointing left) */
+static void icon_back(int x0, int y0, const u8* sh) {
+    for (int y = 6; y <= 9; y++)                           /* shaft */
+        for (int x = 6; x <= 13; x++)
+            bmp_px8(x0 + x, y0 + y, sh[icon_band(y)]);
+    for (int i = 0; i <= 3; i++) {                         /* head */
+        int half = i;
+        for (int y = 7 - half; y <= 7 + half; y++)
+            bmp_px8(x0 + 3 + i, y0 + y, sh[icon_band(y)]);
+    }
+    bmp_px8(x0 + 4, y0 + 5, GLASS_WHITE);                  /* shine */
+}
+
 /* glossy pause bars */
-static void icon_pause(int x0, int y0, int base) {
+static void icon_pause(int x0, int y0, const u8* sh) {
     for (int y = 0; y < 16; y++) {
         for (int x = 0; x < 16; x++) {
             if (!in_rrect(x, y, 3, 2, 4, 12, 2) &&
                 !in_rrect(x, y, 9, 2, 4, 12, 2)) continue;
-            u8 c = icon_shade(y, base);
-            if (y == 2 || y == 3) c = (u8)base;
+            u8 c = sh[icon_band(y)];
+            if (y <= 3) c = sh[0];
             if (y == 2 && (x == 4 || x == 10)) c = GLASS_WHITE;
             bmp_px8(x0 + x, y0 + y, c);
         }
@@ -218,15 +242,15 @@ static void icon_pause(int x0, int y0, int base) {
 }
 
 /* glossy play triangle */
-static void icon_play(int x0, int y0, int base) {
+static void icon_play(int x0, int y0, const u8* sh) {
     for (int y = 2; y <= 13; y++) {
         int d = (y * 2 - 15);
         if (d < 0) d = -d;
         int ext = 10 - (d * 9) / 13;
         if (ext < 1) ext = 1;
         for (int x = 3; x <= 3 + ext && x < 16; x++) {
-            u8 c = icon_shade(y, base);
-            if (y <= 4 && x <= 6) c = (u8)base;
+            u8 c = sh[icon_band(y)];
+            if (y <= 4 && x <= 6) c = sh[0];
             if (y == 3 && x == 4) c = GLASS_WHITE;
             bmp_px8(x0 + x, y0 + y, c);
         }
@@ -235,30 +259,43 @@ static void icon_play(int x0, int y0, int base) {
 
 /* draws the bitmap version of a console icon on the glass layer */
 static void glass_icon(int icon, int x, int y, UiColor color) {
-    int base = icon_hue(color);
+    const u8* sh = hue_table(color);
     switch (icon) {
         case ICON_DOT_BIG:
         case ICON_DOT_MED:
-            icon_ball(x, y, base);
+            icon_ball(x, y, sh);
             break;
         case ICON_STOP:
-            icon_square(x, y, base, 0);
+            icon_square(x, y, sh, 0);
             break;
         case ICON_MIC:
-            icon_square(x, y, base, 1);
+            icon_square(x, y, sh, 1);
             break;
         case ICON_GEAR:
-            icon_gear(x, y, base);
+            icon_gear(x, y, sh);
             break;
         case ICON_PAUSE:
-            icon_pause(x, y, base);
+            icon_pause(x, y, sh);
             break;
         case ICON_PLAY:
-            icon_play(x, y, base);
+            icon_play(x, y, sh);
+            break;
+        case ICON_CLOSE:
+            icon_x(x, y, sh);
+            break;
+        case ICON_BACK:
+            icon_back(x, y, sh);
             break;
         default:
             break;
     }
+}
+
+/* draws a glass panel (button background without label) on the current
+ * screen — used for the settings rows */
+void ui_glass_panel(int row, int height, int col_start, int col_end) {
+    glass_rect(col_start * 8, row * 8, (col_end - col_start + 1) * 8,
+               height * 8);
 }
 
 /* entry 15 of each palette bank, banks 0..15 in ANSI code order
@@ -287,26 +324,36 @@ static void apply_theme(u16* pal) {
         pal[b * 16 + 0] = THEME_BG;
         pal[b * 16 + 15] = theme_text[b];
     }
-    /* photo-style glass (bitmap layer): dark gray, light rim, subtle
-     * top-dark/bottom-light gradient */
-    pal[GLASS_RIM] = RGB15(6, 6, 6);
-    pal[GLASS_TOP] = RGB15(3, 3, 3);
-    pal[GLASS_MID] = RGB15(4, 4, 4);
-    pal[GLASS_BOT] = RGB15(5, 5, 5);
+    /* photo-style glass: smooth 10-step gradient (dark gray, slightly
+     * blue tinted, darker top -> lighter bottom) + light rim */
+    static const u16 glass_grad[GLASS_STEPS] = {
+        RGB15(2, 2, 3), RGB15(2, 2, 4), RGB15(2, 3, 4), RGB15(3, 3, 5),
+        RGB15(3, 4, 5), RGB15(4, 4, 6), RGB15(4, 4, 7), RGB15(4, 5, 7),
+        RGB15(5, 5, 8), RGB15(5, 6, 9)
+    };
+    for (int i = 0; i < GLASS_STEPS; i++) pal[GLASS_GRAD0 + i] = glass_grad[i];
+    pal[GLASS_RIM] = RGB15(7, 8, 9);
     pal[GLASS_WHITE] = RGB15(31, 31, 31);
-    /* glossy icon hues: light / mid / dark */
-    pal[HUE_RED + 0] = RGB15(31, 12, 12);
-    pal[HUE_RED + 1] = RGB15(29, 4, 6);
-    pal[HUE_RED + 2] = RGB15(20, 1, 3);
-    pal[HUE_BLUE + 0] = RGB15(12, 23, 31);
-    pal[HUE_BLUE + 1] = RGB15(4, 15, 27);
-    pal[HUE_BLUE + 2] = RGB15(1, 8, 18);
-    pal[HUE_YELLOW + 0] = RGB15(31, 28, 10);
-    pal[HUE_YELLOW + 1] = RGB15(28, 20, 3);
-    pal[HUE_YELLOW + 2] = RGB15(19, 12, 1);
-    pal[HUE_GREEN + 0] = RGB15(12, 30, 14);
-    pal[HUE_GREEN + 1] = RGB15(5, 25, 9);
-    pal[HUE_GREEN + 2] = RGB15(1, 16, 5);
+    /* glossy icon hues, 5 gradient steps each (light -> dark). Entries
+     * 47 (bank-2 text) and 48 (bank-3 backdrop) are console-reserved and
+     * skipped. */
+    static const u16 hue_shades[20] = {
+        /* red    */ RGB15(31, 14, 14), RGB15(31, 8, 9),  RGB15(28, 4, 6),
+                     RGB15(21, 1, 3),   RGB15(14, 0, 2),
+        /* blue   */ RGB15(14, 25, 31), RGB15(9, 20, 30), RGB15(4, 15, 27),
+                     RGB15(2, 10, 21),  RGB15(1, 6, 15),
+        /* yellow */ RGB15(31, 30, 14), RGB15(31, 26, 8), RGB15(28, 20, 4),
+                     RGB15(21, 13, 2),  RGB15(15, 8, 1),
+        /* green  */ RGB15(14, 31, 16), RGB15(9, 29, 12), RGB15(5, 25, 9),
+                     RGB15(2, 19, 6),   RGB15(1, 13, 4)
+    };
+    static const u8 hue_slots[20] = {
+        33, 34, 35, 36, 37,   /* red   */
+        38, 39, 40, 41, 42,   /* blue  */
+        43, 44, 45, 46, 49,   /* yellow */
+        50, 51, 52, 53, 54    /* green */
+    };
+    for (int i = 0; i < 20; i++) pal[hue_slots[i]] = hue_shades[i];
 }
 
 void ui_init(void) {
