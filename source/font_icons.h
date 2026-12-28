@@ -15,6 +15,9 @@ enum {
     ICON_GEAR      = 0x06,
     ICON_NOTE      = 0x07,
     ICON_DOT_MED   = 0x0E, /* blink alternate of ICON_DOT_BIG */
+    ICON_MIC       = 0x0D, /* bitmap-only glossy icon (square + white mic);
+                            * never printed on the console (0x0D is
+                            * intercepted by libnds), safe as an id */
     ICON_BACK      = 0x0F,
     ICON_CLOSE     = 0x10,
     ICON_CHECK     = 0x11,

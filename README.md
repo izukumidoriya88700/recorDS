@@ -37,11 +37,15 @@ tous les boutons), 5 langues (Francais, English, Espanol, Italiano, Deutsch).
 - Theme sombre : fond bleu-nuit, textes clairs, accents colores (rouge pour
   l'enregistrement, vert pour la lecture, jaune pour la pause...).
 - Boutons avec coins arrondis (glyphes dedies dans la police, pas d'ASCII).
-- Effet verre/aero sur les boutons principaux : dessines en vraies images
-  bitmap (couche BG2 8bpp derriere la console) avec coins arrondis, bandeau
-  de reflet speculaire + reflet diagonal, degrade vertical, liseré glace
-  et lueur basse. Les textes restent affiches par la console par-dessus,
+- Effet verre sur les boutons principaux, calque sur la maquette photo :
+  dessines en vraies images bitmap (couche BG2 8bpp derriere la console),
+  fond gris sombre subtil plus clair vers le bas, liseré gris lumineux,
+  coins arrondis. Les textes restent affiches par la console par-dessus,
   donc ils suivent la langue choisie.
+- Icones glossy dessinees en bitmap 16x16 avec reflet blanc et degrade :
+  bille rouge brillante (enregistrer / REC), carre bleu avec micro blanc
+  (enregistrements), engrenage bleu (parametres), barres pause jaunes,
+  triangle lecture vert, carre stop rouge.
 - Infos carte SD sur l'ecran du haut : espace total/libre et duree maximale d'enregistrement selon le stockage restant.
 - Icones dessinees dans la police console (8x8) : point rouge (rec), carre
   (stop), barres (pause), triangle (lecture), engrenage, note de musique,

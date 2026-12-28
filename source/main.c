@@ -107,7 +107,7 @@ static void draw_menu(void) {
     ui_use_bottom();
     ui_clear();
     ui_button_glass_left(2, 5, ICON_DOT_BIG, UI_BRIGHT_RED, tr(STR_RECORD));
-    ui_button_glass_left(8, 5, ICON_STOP, UI_BLUE, tr(STR_RECORDINGS));
+    ui_button_glass_left(8, 5, ICON_MIC, UI_BLUE, tr(STR_RECORDINGS));
     ui_button_glass_left(14, 5, ICON_GEAR, UI_BLUE, tr(STR_SETTINGS));
     ui_button(20, 3, ICON_CLOSE, UI_BRIGHT_RED, tr(STR_EXIT));
 }
