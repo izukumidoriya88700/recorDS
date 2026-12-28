@@ -49,7 +49,13 @@ static const Language languages[LANG_COUNT] = {
             "WAV 16 bits",
             "Carte SD",
             "Libre",
-            "Max"
+            "Max",
+            "Supprimer",
+            "Touchez un enregistrement a supprimer",
+            "Supprimer cet enregistrement ?",
+            "Oui",
+            "Non",
+            "Supprime !"
         }
     },
     /* EN */
@@ -100,7 +106,13 @@ static const Language languages[LANG_COUNT] = {
             "WAV 16-bit",
             "SD card",
             "Free",
-            "Max"
+            "Max",
+            "Delete",
+            "Tap a recording to delete it",
+            "Delete this recording?",
+            "Yes",
+            "No",
+            "Deleted!"
         }
     },
     /* ES */
@@ -151,7 +163,13 @@ static const Language languages[LANG_COUNT] = {
             "WAV 16 bits",
             "Tarjeta SD",
             "Libre",
-            "Max"
+            "Max",
+            "Eliminar",
+            "Toca una grabacion para eliminarla",
+            "Eliminar esta grabacion?",
+            "Si",
+            "No",
+            "Eliminado!"
         }
     },
     /* IT */
@@ -202,7 +220,13 @@ static const Language languages[LANG_COUNT] = {
             "WAV 16 bit",
             "Scheda SD",
             "Libero",
-            "Max"
+            "Max",
+            "Elimina",
+            "Tocca una registrazione per eliminarla",
+            "Eliminare questa registrazione?",
+            "Si",
+            "No",
+            "Eliminato!"
         }
     },
     /* DE */
@@ -253,7 +277,13 @@ static const Language languages[LANG_COUNT] = {
             "WAV 16 Bit",
             "SD-Karte",
             "Frei",
-            "Max"
+            "Max",
+            "Loeschen",
+            "Aufnahme antippen, um sie zu loeschen",
+            "Diese Aufnahme loeschen?",
+            "Ja",
+            "Nein",
+            "Geloescht!"
         }
     }
 };

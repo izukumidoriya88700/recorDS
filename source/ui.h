@@ -31,6 +31,7 @@ void ui_clear(void);
 void ui_color(UiColor c);
 void ui_print_at(int row, int col, const char* s);
 void ui_print_at_c(int row, int col, UiColor c, const char* s);
+void ui_print_text_centered_c(int row, UiColor c, const char* s);
 void ui_button(int row, int height, int icon, UiColor icon_color, const char* label);
 void ui_button_cols(int row, int height, int col_start, int col_end, int icon,
                     UiColor icon_color, const char* label);
@@ -38,6 +39,8 @@ void ui_button_left(int row, int height, int icon, UiColor icon_color, const cha
 void ui_button_left_cols(int row, int height, int col_start, int col_end, int icon,
                          UiColor icon_color, const char* label);
 void ui_button_glass(int row, int height, int icon, UiColor icon_color, const char* label);
+void ui_button_glass_cols(int row, int height, int col_start, int col_end, int icon,
+                          UiColor icon_color, const char* label);
 void ui_button_glass_left(int row, int height, int icon, UiColor icon_color, const char* label);
 void ui_glass_panel(int row, int height, int col_start, int col_end);
 void ui_glass_icon_at(int y, int x, int icon, UiColor color);

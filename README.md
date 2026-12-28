@@ -13,7 +13,12 @@ tous les boutons), 5 langues (Francais, English, Espanol, Italiano, Deutsch).
   touchez un fichier pour l'ecouter (touchez a nouveau pour arreter),
   pagination si la liste est longue. La lecture est **streamee depuis la
   carte SD** : un enregistrement de plusieurs heures se ecoute en entier
-  (position `mm:ss / mm:ss` affichee en direct).
+  (position `mm:ss / mm:ss` affichee en direct). Bouton **Supprimer** :
+  mode suppression avec confirmation avant d'effacer un fichier.
+- **Interface** : boutons et panneaux en verre (degrades 1 pixel par
+  couleur, reflets), icones brillantes style Frutiger Aero dessinees en
+  bitmap (boule d'enregistrement, micro, engrenage, note, hp, crayon,
+  bulle, poubelle...), icone de lancement aerographee.
 - **Parametres** (sauvegardes dans `/recorDS/data/settings.cfg`) :
   - **Format** : WAV 8 bits ou WAV 16 bits ;
   - **Qualite** : bas (8000 Hz), moyen (16000 Hz), haut (22050 Hz) ;

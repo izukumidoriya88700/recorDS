@@ -56,6 +56,12 @@ typedef enum {
     STR_SD_CARD,
     STR_FREE,
     STR_MAX,
+    STR_DELETE,
+    STR_DEL_HINT,
+    STR_CONFIRM_DEL,
+    STR_YES,
+    STR_NO,
+    STR_DELETED,
     STR_COUNT
 } StrId;
 

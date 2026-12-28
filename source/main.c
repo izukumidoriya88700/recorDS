@@ -24,7 +24,7 @@ typedef enum {
 
 #define MAX_FILES 128
 #define MAX_NAME_LEN 24
-#define LIST_PAGE 16
+#define LIST_PAGE 6      /* glass entry panels (3 text rows each) */
 
 static const Language* lang;
 static bool sd_ok;
@@ -35,6 +35,9 @@ static char files[MAX_FILES][64];
 static int n_files;
 static int list_top;
 static int playing_idx;
+static bool delete_mode;     /* list: tap an entry to delete it  */
+static int confirm_idx;      /* entry pending delete confirmation */
+static u32 deleted_frames;   /* "Deleted!" flash remaining frames */
 
 static char name_input[MAX_NAME_LEN + 1];
 static int name_len;
@@ -215,10 +218,20 @@ static void draw_list(void) {
     snprintf(line, sizeof(line), "%d", n_files);
     ui_print_at_c(2, 0, UI_LABEL, tr(STR_RECORDINGS));
     ui_print_at_c(2, 20, UI_TEXT, line);
-    if (player_is_playing() && playing_idx >= 0 && playing_idx < n_files) {
+    if (confirm_idx >= 0 && confirm_idx < n_files) {
+        char name[34];
+        snprintf(name, sizeof(name), "%.32s", files[confirm_idx]);
+        ui_print_at_c(4, 0, UI_BRIGHT_RED, tr(STR_CONFIRM_DEL));
+        ui_print_at_c(6, 0, UI_TEXT, name);
+    } else if (deleted_frames > 0) {
+        ui_print_at_c(4, 0, UI_BRIGHT_GREEN, tr(STR_DELETED));
+    } else if (delete_mode) {
+        char hint[36];
+        snprintf(hint, sizeof(hint), "%.35s", tr(STR_DEL_HINT));
+        ui_print_at_c(4, 0, UI_BRIGHT_RED, hint);
+    } else if (player_is_playing() && playing_idx >= 0 && playing_idx < n_files) {
         char name[34];
         snprintf(name, sizeof(name), "%.32s", files[playing_idx]);
-        ui_print_at_c(4, 0, UI_BRIGHT_GREEN, "\005 ");
         ui_print_at_c(4, 2, UI_GREEN, tr(STR_PLAYING));
         ui_print_at_c(5, 0, UI_TEXT, name);
         ui_print_at_c(9, 0, UI_DIM, tr(STR_STOP_PLAY));
@@ -232,24 +245,44 @@ static void draw_list(void) {
 
     ui_use_bottom();
     ui_clear();
+    if (confirm_idx >= 0) {
+        /* confirmation dialog */
+        char name[34];
+        snprintf(name, sizeof(name), "%.26s", files[confirm_idx]);
+        ui_print_text_centered_c(8, UI_BRIGHT_RED, tr(STR_CONFIRM_DEL));
+        ui_print_text_centered_c(10, UI_TEXT, name);
+        ui_button_glass_cols(13, 3, 1, 14, ICON_CHECK, UI_BRIGHT_GREEN,
+                             tr(STR_YES));
+        ui_button_glass_cols(13, 3, 17, 30, ICON_CLOSE, UI_DIM, tr(STR_NO));
+        return;
+    }
     if (n_files == 0) {
         ui_print_at_c(10, 2, UI_DIM, tr(STR_LIST_EMPTY));
     } else {
         for (int i = 0; i < LIST_PAGE && list_top + i < n_files; i++) {
             int idx = list_top + i;
+            int row = i * 3;
             bool active = player_is_playing() && idx == playing_idx;
-            char mark[2];
             char name[32];
-            mark[0] = (char)(active ? ICON_PLAY : ICON_NOTE);
-            mark[1] = 0;
-            snprintf(name, sizeof(name), "%.28s", files[idx]);
-            ui_print_at_c(i, 1, active ? UI_BRIGHT_GREEN : UI_CYAN, mark);
-            ui_print_at_c(i, 3, UI_LABEL, name);
+            snprintf(name, sizeof(name), "%.26s", files[idx]);
+            ui_glass_panel(row, 3, 1, 30);
+            int icon = delete_mode ? ICON_TRASH : (active ? ICON_DOT_BIG : ICON_NOTE);
+            UiColor icol = delete_mode ? UI_BRIGHT_RED
+                          : (active ? UI_BRIGHT_GREEN : UI_BLUE);
+            ui_glass_icon_at(row * 8 + 4, 12, icon, icol);
+            ui_print_at_c(row + 1, 4, delete_mode ? UI_RED : UI_LABEL, name);
         }
     }
-    ui_button_cols(18, 3, 1, 20, ICON_BACK, UI_DIM, "<");
-    ui_button_cols(18, 3, 22, 29, ICON_NEXT, UI_DIM, ">");
-    ui_button(21, 3, ICON_BACK, UI_DIM, tr(STR_BACK));
+    ui_button_glass_cols(18, 3, 1, 14, ICON_BACK, UI_DIM, "<");
+    ui_button_glass_cols(18, 3, 17, 30, ICON_NEXT, UI_DIM, ">");
+    ui_button_glass_cols(21, 3, 1, 14, ICON_BACK, UI_BLUE, tr(STR_BACK));
+    if (delete_mode) {
+        ui_button_glass_cols(21, 3, 17, 30, ICON_CLOSE, UI_DIM,
+                             tr(STR_KB_CANCEL));
+    } else {
+        ui_button_glass_cols(21, 3, 17, 30, ICON_TRASH, UI_BRIGHT_RED,
+                             tr(STR_DELETE));
+    }
 }
 
 static void draw_settings(void) {
@@ -264,8 +297,8 @@ static void draw_settings(void) {
 
     ui_use_top();
     ui_clear();
-    ui_print_at_c(0, 10, UI_YELLOW, "\006 ");
-    ui_print_at_c(0, 12, UI_TEXT, tr(STR_TITLE));
+    ui_glass_icon_at(4, 88, ICON_GEAR, UI_YELLOW);
+    ui_print_at_c(1, 13, UI_TEXT, tr(STR_TITLE));
     char hint[32];
     snprintf(hint, sizeof(hint), "%.31s", tr(STR_SET_HINT));
     ui_print_at_c(4, 0, UI_DIM, hint);
@@ -275,23 +308,23 @@ static void draw_settings(void) {
     ui_use_bottom();
     ui_clear();
     /* glass panels behind each setting row (same zones as the touch
-     * handler: rows 1-3, 5-7, 9-11, 13-15) */
-    ui_glass_panel(1, 3, 0, 31);
-    ui_glass_panel(5, 3, 0, 31);
-    ui_glass_panel(9, 3, 0, 31);
-    ui_glass_panel(13, 3, 0, 31);
-    ui_print_at_c(1, 1, UI_CYAN, "\007 ");
-    ui_print_at_c(1, 3, UI_DIM, tr(STR_SET_FORMAT));
-    ui_print_at_c(2, 3, UI_TEXT, fmt_val);
-    ui_print_at_c(5, 1, UI_BRIGHT_CYAN, "\025 ");
-    ui_print_at_c(5, 3, UI_DIM, tr(STR_SET_QUALITY));
-    ui_print_at_c(6, 3, UI_TEXT, q_val);
-    ui_print_at_c(9, 1, UI_YELLOW, "\023 ");
-    ui_print_at_c(9, 3, UI_DIM, tr(STR_SET_NAMING));
-    ui_print_at_c(10, 3, UI_TEXT, n_val);
-    ui_print_at_c(13, 1, UI_BRIGHT_MAGENTA, "\024 ");
-    ui_print_at_c(13, 3, UI_DIM, tr(STR_SET_LANG));
-    ui_print_at_c(14, 3, UI_TEXT, lang_native_name((Lang)g_settings.lang));
+     * handler: rows 1-3, 5-7, 9-11, 13-15; same width as the buttons) */
+    ui_glass_panel(1, 3, 1, 30);
+    ui_glass_panel(5, 3, 1, 30);
+    ui_glass_panel(9, 3, 1, 30);
+    ui_glass_panel(13, 3, 1, 30);
+    ui_glass_icon_at(8, 12, ICON_NOTE, UI_BLUE);
+    ui_print_at_c(1, 4, UI_DIM, tr(STR_SET_FORMAT));
+    ui_print_at_c(2, 4, UI_TEXT, fmt_val);
+    ui_glass_icon_at(40, 12, ICON_SPEAKER, UI_BRIGHT_GREEN);
+    ui_print_at_c(5, 4, UI_DIM, tr(STR_SET_QUALITY));
+    ui_print_at_c(6, 4, UI_TEXT, q_val);
+    ui_glass_icon_at(72, 12, ICON_PENCIL, UI_YELLOW);
+    ui_print_at_c(9, 4, UI_DIM, tr(STR_SET_NAMING));
+    ui_print_at_c(10, 4, UI_TEXT, n_val);
+    ui_glass_icon_at(104, 12, ICON_BUBBLE, UI_BRIGHT_MAGENTA);
+    ui_print_at_c(13, 4, UI_DIM, tr(STR_SET_LANG));
+    ui_print_at_c(14, 4, UI_TEXT, lang_native_name((Lang)g_settings.lang));
     ui_button_glass(18, 3, ICON_BACK, UI_BLUE, tr(STR_BACK));
 }
 
@@ -419,30 +452,77 @@ static void update_list_playback(void) {
     was_playing = playing;
 }
 
+/* deletes the confirmed recording and refreshes the list */
+static void do_delete_confirmed(void) {
+    int idx = confirm_idx;
+    confirm_idx = -1;
+    if (idx < 0 || idx >= n_files) {
+        draw_list();
+        return;
+    }
+    if (playing_idx == idx && player_is_playing()) {
+        player_stop();
+        playing_idx = -1;
+    } else if (playing_idx > idx) {
+        playing_idx--;          /* keep pointing at the same file */
+    }
+    char path[300];
+    snprintf(path, sizeof(path), RECORDS_DIR "/%s", files[idx]);
+    remove(path);
+    delete_mode = false;
+    deleted_frames = 150;       /* flash "Deleted!" on the top screen */
+    scan_files();
+    draw_list();
+}
+
 static void handle_list_touch(int px, int py) {
     int col = ui_touch_col(px);
     int row = ui_touch_row(py);
+
+    if (confirm_idx >= 0) {
+        /* confirmation dialog: yes (left) / no (right) */
+        if (row >= 13 && row <= 15) {
+            if (col <= 14) {
+                do_delete_confirmed();
+            } else if (col >= 17) {
+                confirm_idx = -1;
+                draw_list();
+            }
+        }
+        return;
+    }
     if (ui_touch_hits(px, py, 21, 3)) {
-        player_stop();
-        playing_idx = -1;
-        state = ST_MENU;
-        draw_menu();
+        if (col <= 14) {
+            player_stop();
+            playing_idx = -1;
+            delete_mode = false;
+            state = ST_MENU;
+            draw_menu();
+        } else if (col >= 17) {
+            delete_mode = !delete_mode;
+            draw_list();
+        }
         return;
     }
     if (ui_touch_hits(px, py, 18, 3)) {
-        if (col < 16 && list_top > 0) {
+        if (col <= 14 && list_top > 0) {
             list_top -= LIST_PAGE;
             if (list_top < 0) list_top = 0;
             draw_list();
-        } else if (col >= 22 && list_top + LIST_PAGE < n_files) {
+        } else if (col >= 17 && list_top + LIST_PAGE < n_files) {
             list_top += LIST_PAGE;
             draw_list();
         }
         return;
     }
-    if (row >= 0 && row < LIST_PAGE) {
-        int idx = list_top + row;
+    if (row >= 0 && row < LIST_PAGE * 3) {
+        int idx = list_top + row / 3;
         if (idx < n_files) {
+            if (delete_mode) {
+                confirm_idx = idx;
+                draw_list();
+                return;
+            }
             if (playing_idx == idx && player_is_playing()) {
                 player_stop();
                 playing_idx = -1;
@@ -552,6 +632,9 @@ static void handle_menu_touch(int px, int py) {
     } else if (ui_touch_hits(px, py, 8, 5)) {
         player_stop();
         playing_idx = -1;
+        delete_mode = false;
+        confirm_idx = -1;
+        deleted_frames = 0;
         scan_files();
         state = ST_LIST;
         draw_list();
@@ -590,7 +673,12 @@ int main(void) {
         recorder_poll();
         player_poll();
         update_rec_info();
-        if (state == ST_LIST) update_list_playback();
+        if (state == ST_LIST) {
+            update_list_playback();
+            if (deleted_frames > 0 && --deleted_frames == 0) {
+                draw_list();      /* clear the "Deleted!" flash */
+            }
+        }
 
         /* retry reading the settings for a few seconds in case the SD
          * card was slow to mount at boot */

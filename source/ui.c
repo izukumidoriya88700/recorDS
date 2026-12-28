@@ -107,6 +107,8 @@ static const u8* hue_table(UiColor c) {
         {113, 114, 115, 116, 117, 118, 119, 120, 121, 122, 123, 124, 125, 126};
     static const u8 green[14] =
         {129, 130, 131, 132, 133, 134, 135, 136, 137, 138, 139, 140, 141, 142};
+    static const u8 magenta[14] =
+        {161, 162, 163, 164, 165, 166, 167, 168, 169, 170, 171, 172, 173, 174};
     switch (c) {
         case UI_RED:
         case UI_BRIGHT_RED:
@@ -117,6 +119,9 @@ static const u8* hue_table(UiColor c) {
         case UI_GREEN:
         case UI_BRIGHT_GREEN:
             return green;
+        case UI_MAGENTA:
+        case UI_BRIGHT_MAGENTA:
+            return magenta;
         default:
             return blue;
     }
@@ -134,58 +139,80 @@ static int in_rrect(int x, int y, int rx0, int ry0, int rw, int rh, int r) {
     return 1;
 }
 
-/* vertical gradient index 0..13 (one color per icon row) */
+/* vertical gradient index 0..13 (one color per icon row), aero style:
+ * light top segment, slightly harder step at the glass horizon, dark
+ * bottom segment */
 static int icon_band(int y) {
-    return (y * 13) / 15;
+    if (y <= 6) return (y * 5) / 6;          /* 0..5   light segment */
+    return 6 + ((y - 7) * 7) / 8;            /* 6..13  dark segment  */
 }
 
-/* glossy ball (record dot) */
+/* classic aero sheen: a 2px diagonal reflection streak in the
+ * upper-left quadrant of an icon (starting at diagonal s0) */
+static int in_sheen(int x, int y, int s0) {
+    int s = x + y;
+    return x >= 1 && y >= 1 && x <= 10 && y <= 10 &&
+           (s == s0 || s == s0 + 1);
+}
+
+/* glossy ball (record dot): diagonal shading + smooth crescent
+ * highlight along the upper-left edge (no blocky shine) */
 static void icon_ball(int x0, int y0, const u8* sh) {
     for (int y = 0; y < 16; y++) {
         for (int x = 0; x < 16; x++) {
             int fx = x * 2 - 15;
             int fy = y * 2 - 15;
-            if (fx * fx + fy * fy > 225) continue;
-            int d = fx + fy + 30;          /* 0 (top-left) .. 60 */
-            int idx = (d * 13) / 60;       /* 0..13 */
-            if (idx > 13) idx = 13;
-            u8 c = sh[idx];
-            int sx = fx + 8;
-            int sy = fy + 10;
-            if (sx * sx + sy * sy <= 18) c = GLASS_WHITE;  /* shine */
+            int d2 = fx * fx + fy * fy;
+            if (d2 > 225) continue;
+            u8 c;
+            if (d2 >= 100 && d2 <= 168 && fx <= -1 && fy <= -1)
+                c = GLASS_WHITE;               /* crescent highlight */
+            else {
+                int d = fx + fy + 30;          /* 0 (top-left) .. 60 */
+                int idx = (d * 13) / 60;       /* 0..13 */
+                if (idx > 13) idx = 13;
+                c = sh[idx];
+            }
             bmp_px8(x0 + x, y0 + y, c);
         }
     }
 }
 
-/* glossy rounded square; with_mic adds a clean white microphone
- * (capsule + U-bracket + stem + base) like a voice-memo app icon */
+/* glossy rounded square (aero glass tile); with_mic adds a clean white
+ * microphone (capsule with grille + bracket + stem + base) */
 static void icon_square(int x0, int y0, const u8* sh, int with_mic) {
     for (int y = 0; y < 16; y++) {
         for (int x = 0; x < 16; x++) {
-            if (!in_rrect(x, y, 0, 0, 16, 16, 4)) continue;
+            if (!in_rrect(x, y, 0, 0, 16, 16, 5)) continue;
             bmp_px8(x0 + x, y0 + y, sh[icon_band(y)]);
         }
     }
+    /* aero sheen: diagonal reflection in the upper-left */
+    for (int y = 1; y <= 10; y++)
+        for (int x = 1; x <= 10; x++)
+            if (in_sheen(x, y, 6) && in_rrect(x, y, 0, 0, 16, 16, 5))
+                bmp_px8(x0 + x, y0 + y, GLASS_WHITE);
     if (!with_mic) return;
-    /* white microphone, classic proportions */
-    for (int y = 2; y <= 8; y++)                           /* capsule */
-        for (int x = 6; x <= 9; x++)
-            if (in_rrect(x, y, 6, 2, 4, 7, 2)) bmp_px8(x0 + x, y0 + y, GLASS_WHITE);
-    bmp_px8(x0 + 5, y0 + 3, GLASS_WHITE);                  /* arc corners */
-    bmp_px8(x0 + 10, y0 + 3, GLASS_WHITE);
-    for (int y = 4; y <= 10; y++) {                        /* U-bracket */
+    /* white microphone, voice-memo proportions */
+    for (int y = 1; y <= 9; y++)                           /* capsule */
+        for (int x = 5; x <= 10; x++)
+            if (in_rrect(x, y, 5, 1, 6, 9, 3)) bmp_px8(x0 + x, y0 + y, GLASS_WHITE);
+    for (int gx = 5; gx <= 10; gx++) {                     /* grille lines */
+        bmp_px8(x0 + gx, y0 + 4, sh[7]);
+        bmp_px8(x0 + gx, y0 + 6, sh[7]);
+    }
+    for (int y = 2; y <= 10; y++) {                        /* U-bracket */
         bmp_px8(x0 + 4, y0 + y, GLASS_WHITE);
         bmp_px8(x0 + 11, y0 + y, GLASS_WHITE);
     }
     for (int x = 5; x <= 10; x++)                          /* bracket bottom */
-        bmp_px8(x0 + x, y0 + 10, GLASS_WHITE);
-    for (int y = 11; y <= 12; y++) {                       /* stem */
+        bmp_px8(x0 + x, y0 + 11, GLASS_WHITE);
+    for (int y = 12; y <= 13; y++) {                       /* stem */
         bmp_px8(x0 + 7, y0 + y, GLASS_WHITE);
         bmp_px8(x0 + 8, y0 + y, GLASS_WHITE);
     }
     for (int x = 5; x <= 10; x++)                          /* base */
-        bmp_px8(x0 + x, y0 + 13, GLASS_WHITE);
+        bmp_px8(x0 + x, y0 + 14, GLASS_WHITE);
 }
 
 /* glossy gear (settings) with a transparent center hole */
@@ -203,11 +230,18 @@ static void icon_gear(int x0, int y0, const u8* sh) {
                 solid = 1;
             if (fx * fx + fy * fy <= 16) solid = 0;           /* hole    */
             if (!solid) continue;
-            u8 c = sh[icon_band(y)];
-            int sx = fx + 7;
-            int sy = fy + 8;
-            if (sx * sx + sy * sy <= 10) c = GLASS_WHITE;     /* shine   */
-            bmp_px8(x0 + x, y0 + y, c);
+            bmp_px8(x0 + x, y0 + y, sh[icon_band(y)]);
+        }
+    }
+    /* aero sheen on the upper-left of the gear body */
+    for (int y = 1; y <= 10; y++) {
+        for (int x = 1; x <= 10; x++) {
+            if (!in_sheen(x, y, 8)) continue;
+            int fx = x * 2 - 15;
+            int fy = y * 2 - 15;
+            if (fx * fx + fy * fy > 144) continue;        /* body only */
+            if (fx * fx + fy * fy <= 16) continue;        /* not hole  */
+            bmp_px8(x0 + x, y0 + y, GLASS_WHITE);
         }
     }
 }
@@ -248,7 +282,10 @@ static void icon_pause(int x0, int y0, const u8* sh) {
                 !in_rrect(x, y, 9, 2, 4, 12, 2)) continue;
             u8 c = sh[icon_band(y)];
             if (y <= 3) c = sh[0];
-            if (y == 2 && (x == 4 || x == 10)) c = GLASS_WHITE;
+            int lx = (x < 8) ? x - 3 : x - 9;      /* bar-local x */
+            int ly = y - 2;                        /* bar-local y */
+            if (ly >= 0 && lx >= 0 && lx + ly >= 3 && lx + ly <= 4)
+                c = GLASS_WHITE;                   /* small sheen */
             bmp_px8(x0 + x, y0 + y, c);
         }
     }
@@ -264,9 +301,89 @@ static void icon_play(int x0, int y0, const u8* sh) {
         for (int x = 3; x <= 3 + ext && x < 16; x++) {
             u8 c = sh[icon_band(y)];
             if (y <= 4 && x <= 6) c = sh[0];
-            if (y == 3 && x == 4) c = GLASS_WHITE;
+            if (x + y >= 7 && x + y <= 8 && x <= 6 && y <= 5)
+                c = GLASS_WHITE;                   /* small sheen */
             bmp_px8(x0 + x, y0 + y, c);
         }
+    }
+}
+
+/* glossy music note (head + stem + flag) */
+static void icon_note(int x0, int y0, const u8* sh) {
+    for (int y = 8; y <= 14; y++) {                        /* head */
+        for (int x = 2; x <= 8; x++) {
+            int ex = (x - 5) * 3;
+            int ey = (y - 11) * 4;
+            if (ex * ex + ey * ey <= 36) bmp_px8(x0 + x, y0 + y, sh[icon_band(y)]);
+        }
+    }
+    for (int y = 2; y <= 11; y++) {                        /* stem */
+        bmp_px8(x0 + 8, y0 + y, sh[icon_band(y)]);
+        if (y >= 4) bmp_px8(x0 + 9, y0 + y, sh[icon_band(y)]);
+    }
+    bmp_px8(x0 + 10, y0 + 2, sh[icon_band(3)]);            /* flag */
+    bmp_px8(x0 + 11, y0 + 3, sh[icon_band(4)]);
+    bmp_px8(x0 + 11, y0 + 4, sh[icon_band(5)]);
+    bmp_px8(x0 + 10, y0 + 5, sh[icon_band(6)]);
+}
+
+/* glossy speaker (driver box + cone) */
+static void icon_speaker(int x0, int y0, const u8* sh) {
+    for (int y = 6; y <= 9; y++)                           /* box */
+        for (int x = 2; x <= 5; x++)
+            bmp_px8(x0 + x, y0 + y, sh[icon_band(y)]);
+    for (int y = 3; y <= 12; y++) {                        /* cone */
+        int half = (y <= 7) ? (y - 3) : (12 - y);
+        for (int x = 6; x <= 6 + half && x <= 12; x++)
+            bmp_px8(x0 + x, y0 + y, sh[icon_band(y)]);
+    }
+}
+
+/* glossy pencil (diagonal body + tip) */
+static void icon_pencil(int x0, int y0, const u8* sh) {
+    for (int i = 0; i <= 8; i++) {                         /* body */
+        int x = 4 + i;
+        int y = 11 - i;
+        bmp_px8(x0 + x, y0 + y, sh[icon_band(y)]);
+        bmp_px8(x0 + x, y0 + y + 1, sh[icon_band(y + 1)]);
+        bmp_px8(x0 + x + 1, y0 + y, sh[icon_band(y)]);
+    }
+    bmp_px8(x0 + 2, y0 + 13, GLASS_WHITE);                 /* wood tip */
+    bmp_px8(x0 + 3, y0 + 13, GLASS_WHITE);
+    bmp_px8(x0 + 3, y0 + 14, GLASS_WHITE);
+    bmp_px8(x0 + 12, y0 + 2, sh[icon_band(2)]);            /* eraser end */
+    bmp_px8(x0 + 13, y0 + 3, sh[icon_band(3)]);
+}
+
+/* glossy speech bubble */
+static void icon_bubble(int x0, int y0, const u8* sh) {
+    for (int y = 2; y <= 10; y++)
+        for (int x = 2; x <= 13; x++)
+            if (in_rrect(x, y, 2, 2, 12, 9, 3))
+                bmp_px8(x0 + x, y0 + y, sh[icon_band(y)]);
+    bmp_px8(x0 + 5, y0 + 11, sh[icon_band(10)]);           /* tail */
+    bmp_px8(x0 + 6, y0 + 12, sh[icon_band(11)]);
+    bmp_px8(x0 + 7, y0 + 11, sh[icon_band(10)]);
+    for (int x = 4; x <= 11; x++)                          /* text lines */
+        bmp_px8(x0 + x, y0 + 5, sh[13]);
+    for (int x = 4; x <= 9; x++)
+        bmp_px8(x0 + x, y0 + 8, sh[13]);
+}
+
+/* glossy trash bin (delete) */
+static void icon_trash(int x0, int y0, const u8* sh) {
+    for (int x = 3; x <= 12; x++)                          /* lid */
+        bmp_px8(x0 + x, y0 + 4, sh[icon_band(4)]);
+    for (int x = 6; x <= 9; x++)                           /* handle */
+        bmp_px8(x0 + x, y0 + 3, sh[icon_band(3)]);
+    for (int y = 5; y <= 13; y++) {                        /* body */
+        int inset = (y == 5 || y == 13) ? 1 : 0;
+        for (int x = 4 + inset; x <= 11 - inset; x++)
+            bmp_px8(x0 + x, y0 + y, sh[icon_band(y)]);
+    }
+    for (int y = 6; y <= 12; y++) {                        /* slats */
+        bmp_px8(x0 + 6, y0 + y, sh[12]);
+        bmp_px8(x0 + 9, y0 + y, sh[12]);
     }
 }
 
@@ -298,6 +415,21 @@ static void glass_icon(int icon, int x, int y, UiColor color) {
             break;
         case ICON_BACK:
             icon_back(x, y, sh);
+            break;
+        case ICON_NOTE:
+            icon_note(x, y, sh);
+            break;
+        case ICON_SPEAKER:
+            icon_speaker(x, y, sh);
+            break;
+        case ICON_PENCIL:
+            icon_pencil(x, y, sh);
+            break;
+        case ICON_BUBBLE:
+            icon_bubble(x, y, sh);
+            break;
+        case ICON_TRASH:
+            icon_trash(x, y, sh);
             break;
         default:
             break;
@@ -358,14 +490,15 @@ static void apply_theme(u16* pal) {
     /* glossy icon hues: smooth 14-step vertical gradients (one palette
      * entry per icon row), light top -> dark bottom, one hue per free
      * palette bank (banks 5-8) */
-    static const int hue_ranges[4][7] = {
+    static const int hue_ranges[5][7] = {
         /* r0 g0 b0   r1 g1 b1   slot */
-        { 31, 14, 14,  14,  0,  2,  81 },  /* red    */
-        { 14, 25, 31,   1,  6, 15,  97 },  /* blue   */
-        { 31, 30, 14,  15,  8,  1, 113 },  /* yellow */
-        { 14, 31, 16,   1, 13,  4, 129 }   /* green  */
+        { 31, 14, 14,  14,  0,  2,  81 },  /* red     */
+        { 14, 25, 31,   1,  6, 15,  97 },  /* blue    */
+        { 31, 30, 14,  15,  8,  1, 113 },  /* yellow  */
+        { 14, 31, 16,   1, 13,  4, 129 },  /* green   */
+        { 31, 14, 31,  12,  1, 14, 161 }   /* magenta */
     };
-    for (int hi = 0; hi < 4; hi++) {
+    for (int hi = 0; hi < 5; hi++) {
         for (int i = 0; i < 14; i++) {
             int r = hue_ranges[hi][0] +
                     ((hue_ranges[hi][3] - hue_ranges[hi][0]) * i) / 13;
@@ -451,6 +584,13 @@ void ui_print_at_c(int row, int col, UiColor c, const char* s) {
     printf("\x1b[%d;%dH\x1b[%dm%s", row, col, c, s);
 }
 
+void ui_print_text_centered_c(int row, UiColor c, const char* s) {
+    int len = (int)strlen(s);
+    int pad = (32 - len) / 2;
+    if (pad < 0) pad = 0;
+    printf("\x1b[%d;%dH\x1b[%dm%s", row, pad, c, s);
+}
+
 static void ui_print_text_centered(int row, int col_start, int inner, const char* label) {
     int len = (int)strlen(label);
     int pad = (inner - len) / 2;
@@ -525,6 +665,11 @@ void ui_button(int row, int height, int icon, UiColor icon_color, const char* la
 
 void ui_button_glass(int row, int height, int icon, UiColor icon_color, const char* label) {
     ui_button_style(row, height, 1, 30, icon, icon_color, label, 0, 1);
+}
+
+void ui_button_glass_cols(int row, int height, int col_start, int col_end, int icon,
+                          UiColor icon_color, const char* label) {
+    ui_button_style(row, height, col_start, col_end, icon, icon_color, label, 0, 1);
 }
 
 void ui_button_glass_left(int row, int height, int icon, UiColor icon_color, const char* label) {
