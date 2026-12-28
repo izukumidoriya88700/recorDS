@@ -274,6 +274,19 @@ static void icon_back(int x0, int y0, const u8* sh) {
     bmp_px8(x0 + 4, y0 + 5, GLASS_WHITE);                  /* shine */
 }
 
+/* glossy next arrow (pointing right) */
+static void icon_next(int x0, int y0, const u8* sh) {
+    for (int y = 6; y <= 9; y++)                           /* shaft */
+        for (int x = 2; x <= 9; x++)
+            bmp_px8(x0 + x, y0 + y, sh[icon_band(y)]);
+    for (int i = 0; i <= 3; i++) {                         /* head */
+        int half = i;
+        for (int y = 7 - half; y <= 7 + half; y++)
+            bmp_px8(x0 + 12 - i, y0 + y, sh[icon_band(y)]);
+    }
+    bmp_px8(x0 + 11, y0 + 5, GLASS_WHITE);                 /* shine */
+}
+
 /* glossy pause bars */
 static void icon_pause(int x0, int y0, const u8* sh) {
     for (int y = 0; y < 16; y++) {
@@ -339,20 +352,25 @@ static void icon_speaker(int x0, int y0, const u8* sh) {
     }
 }
 
-/* glossy pencil (diagonal body + tip) */
+/* glossy pencil (thick diagonal body + tip) */
 static void icon_pencil(int x0, int y0, const u8* sh) {
     for (int i = 0; i <= 8; i++) {                         /* body */
         int x = 4 + i;
         int y = 11 - i;
-        bmp_px8(x0 + x, y0 + y, sh[icon_band(y)]);
-        bmp_px8(x0 + x, y0 + y + 1, sh[icon_band(y + 1)]);
-        bmp_px8(x0 + x + 1, y0 + y, sh[icon_band(y)]);
+        bmp_px8(x0 + x,     y0 + y,     sh[icon_band(y)]);
+        bmp_px8(x0 + x + 1, y0 + y,     sh[icon_band(y)]);
+        bmp_px8(x0 + x,     y0 + y + 1, sh[icon_band(y + 1)]);
+        bmp_px8(x0 + x + 1, y0 + y + 1, sh[icon_band(y + 1)]);
     }
-    bmp_px8(x0 + 2, y0 + 13, GLASS_WHITE);                 /* wood tip */
-    bmp_px8(x0 + 3, y0 + 13, GLASS_WHITE);
+    bmp_px8(x0 + 3, y0 + 12, sh[icon_band(12)]);           /* body start  */
+    bmp_px8(x0 + 3, y0 + 13, GLASS_WHITE);                 /* wood tip    */
+    bmp_px8(x0 + 4, y0 + 13, GLASS_WHITE);
     bmp_px8(x0 + 3, y0 + 14, GLASS_WHITE);
-    bmp_px8(x0 + 12, y0 + 2, sh[icon_band(2)]);            /* eraser end */
+    bmp_px8(x0 + 2, y0 + 14, sh[13]);                      /* graphite    */
+    bmp_px8(x0 + 12, y0 + 2, sh[icon_band(2)]);            /* eraser end  */
+    bmp_px8(x0 + 13, y0 + 2, sh[icon_band(2)]);
     bmp_px8(x0 + 13, y0 + 3, sh[icon_band(3)]);
+    bmp_px8(x0 + 14, y0 + 3, sh[icon_band(3)]);
 }
 
 /* glossy speech bubble */
@@ -415,6 +433,9 @@ static void glass_icon(int icon, int x, int y, UiColor color) {
             break;
         case ICON_BACK:
             icon_back(x, y, sh);
+            break;
+        case ICON_NEXT:
+            icon_next(x, y, sh);
             break;
         case ICON_NOTE:
             icon_note(x, y, sh);
@@ -634,6 +655,7 @@ static int ui_print_centered(int row, int col_start, int inner, int icon,
                               UiColor icon_color, const char* label, int glass) {
     int len = (int)strlen(label);
     int total = len + (icon >= 0 ? (glass ? 3 : 2) : 0);
+    if (glass && len == 0 && icon >= 0) total = 2; /* icon-only: no gap */
     if (total > inner) {
         icon = -1;
         total = len;

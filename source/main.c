@@ -273,8 +273,8 @@ static void draw_list(void) {
             ui_print_at_c(row + 1, 4, delete_mode ? UI_RED : UI_LABEL, name);
         }
     }
-    ui_button_glass_cols(18, 3, 1, 14, ICON_BACK, UI_DIM, "<");
-    ui_button_glass_cols(18, 3, 17, 30, ICON_NEXT, UI_DIM, ">");
+    ui_button_glass_cols(18, 3, 1, 14, ICON_BACK, UI_DIM, "");
+    ui_button_glass_cols(18, 3, 17, 30, ICON_NEXT, UI_DIM, "");
     ui_button_glass_cols(21, 3, 1, 14, ICON_BACK, UI_BLUE, tr(STR_BACK));
     if (delete_mode) {
         ui_button_glass_cols(21, 3, 17, 30, ICON_CLOSE, UI_DIM,
