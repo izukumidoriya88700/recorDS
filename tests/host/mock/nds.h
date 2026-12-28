@@ -57,6 +57,8 @@ u16 timerStop(int timer);
 
 #define RGB15(r, g, b) ((u16)((r) | ((g) << 5) | ((b) << 10)))
 #define MODE_0_2D 0x0
+#define MODE_5_2D 0x10005
+#define DISPLAY_BG2_ACTIVE (1 << 10)
 
 #define VRAM_A_MAIN_BG 0
 #define VRAM_C_SUB_BG 2
@@ -71,8 +73,15 @@ void videoSetModeSub(u32 mode);
 void vramSetBankA(int bank);
 void vramSetBankC(int bank);
 
-typedef enum { BgType_Text4bpp = 0, BgType_Text8bpp = 1 } BgType;
-typedef enum { BgSize_T_256x256 = 0 } BgSize;
+typedef enum { BgType_Text4bpp = 0, BgType_Text8bpp = 1, BgType_Bmp8 = 4 } BgType;
+typedef enum {
+    BgSize_T_256x256 = 0,
+    BgSize_B8_256x256 = ((1 << 14) | (1 << 7) | (3 << 16))
+} BgSize;
+
+int bgInit(int layer, BgType type, BgSize size, int mapBase, int tileBase);
+int bgInitSub(int layer, BgType type, BgSize size, int mapBase, int tileBase);
+u16* bgGetGfxPtr(int id);
 
 typedef struct ConsoleFont {
     u16* gfx;

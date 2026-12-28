@@ -14,6 +14,82 @@ static void ui_button_style(int row, int height, int col_start, int col_end, int
 
 #define THEME_BG RGB15(1, 2, 4)
 
+/* ---- bitmap glass buttons -------------------------------------------
+ * Buttons are drawn as real per-pixel images on an 8bpp bitmap layer
+ * (BG2) of each engine, behind the text console (BG0).  Tile color 0 is
+ * transparent on the DS, so the console text (labels, icons) floats on
+ * top of the glass.  Bitmap pixel 0 is transparent too, so only the
+ * button shapes cover the dark backdrop. */
+
+#define BMP_W 256
+#define BMP_H 192
+#define BMP_SIZE (256 * 256)
+
+/* glass shading palette entries (free slots of the palette: the console
+ * only uses entry 0 (backdrop) and entry 15 of each 16-color bank) */
+#define GLASS_BORDER 1 /* ice rim                  */
+#define GLASS_SPEC 2   /* specular gloss (reflet)  */
+#define GLASS_LIGHT 3  /* light body               */
+#define GLASS_MID 4    /* mid body                 */
+#define GLASS_DARK 5   /* dark body                */
+#define GLASS_DEEP 6   /* deep bottom shade        */
+
+static u8* bmp_gfx[2]; /* [0] main engine (top), [1] sub engine (bottom) */
+static int cur_scr;    /* currently selected screen (0 top / 1 bottom)   */
+
+static int isqrt_small(int v) {
+    int s = 0;
+    while ((s + 1) * (s + 1) <= v) s++;
+    return s;
+}
+
+/* draws one rounded glass button into the current engine's bitmap layer:
+ * ice rim, bright specular band on top with a diagonal reflection,
+ * soft vertical gradient, darker body and a light bottom glow */
+static void glass_rect(int x0, int y0, int w, int h) {
+    u8* bmp = bmp_gfx[cur_scr];
+    if (!bmp || w < 16 || h < 16) return;
+    int x1 = x0 + w - 1;
+    int y1 = y0 + h - 1;
+    int r = 6;
+    if (h / 2 < r) r = h / 2;
+    if (w / 2 < r) r = w / 2;
+
+    for (int y = y0; y <= y1; y++) {
+        int ry = y - y0;
+        int dy = (ry <= h - 1 - ry) ? ry : (h - 1 - ry);
+        int inset = 0;
+        if (dy < r) {
+            int dyc = r - dy;
+            inset = r - isqrt_small(r * r - dyc * dyc);
+        }
+        int xs = x0 + inset;
+        int xe = x1 - inset;
+        for (int x = xs; x <= xe; x++) {
+            u8 c;
+            if (y == y0 || y == y1 || x == xs || x == xe) {
+                c = GLASS_BORDER;          /* ice rim all around */
+            } else if (ry <= 2) {
+                c = GLASS_SPEC;            /* specular top line  */
+            } else if (ry <= h * 2 / 5) {
+                c = GLASS_LIGHT;
+            } else if (ry <= h * 3 / 5) {
+                c = GLASS_MID;
+            } else if (ry <= h - 3) {
+                c = GLASS_DARK;
+            } else {
+                c = GLASS_LIGHT;           /* bottom inner glow  */
+            }
+            /* slanted reflection streak in the upper half */
+            if ((c == GLASS_LIGHT || c == GLASS_MID) && ry < h / 2) {
+                int slant = (x - x0) + ry * 3;
+                if (slant >= w * 2 / 5 && slant < w * 11 / 20) c = GLASS_SPEC;
+            }
+            bmp[y * BMP_W + x] = c;
+        }
+    }
+}
+
 /* entry 15 of each palette bank, banks 0..15 in ANSI code order
  * (30-37 -> 0-7, 40-47 -> 8-15, 39 -> 15) */
 static const u16 theme_text[16] = {
@@ -40,17 +116,19 @@ static void apply_theme(u16* pal) {
         pal[b * 16 + 0] = THEME_BG;
         pal[b * 16 + 15] = theme_text[b];
     }
-    /* glass shading bank (bank 0, ANSI 30): gradient entries used by the
-     * glass fill glyphs; entry 15 is the soft ice-blue border */
-    pal[0 * 16 + 1] = RGB15(24, 28, 31);  /* specular highlight line  */
-    pal[0 * 16 + 2] = RGB15(6, 10, 20);   /* glass body               */
-    pal[0 * 16 + 3] = RGB15(2, 3, 8);     /* dark bottom edge         */
-    pal[0 * 16 + 4] = RGB15(13, 17, 27);  /* fade below the highlight */
+    /* glass button shading, used by the bitmap layer (BG2) */
+    pal[1] = RGB15(22, 27, 31);  /* ice rim                    */
+    pal[2] = RGB15(29, 31, 31);  /* specular gloss (reflet)    */
+    pal[3] = RGB15(14, 19, 30);  /* light body                 */
+    pal[4] = RGB15(7, 11, 22);   /* mid body                   */
+    pal[5] = RGB15(4, 6, 15);    /* dark body                  */
+    pal[6] = RGB15(2, 3, 9);     /* deep bottom shade          */
 }
 
 void ui_init(void) {
-    videoSetMode(MODE_0_2D);
-    videoSetModeSub(MODE_0_2D);
+    /* mode 5: text layers on BG0 + 8bpp bitmap layer on BG2 (glass) */
+    videoSetMode(MODE_5_2D);
+    videoSetModeSub(MODE_5_2D);
     vramSetBankA(VRAM_A_MAIN_BG);
     vramSetBankC(VRAM_C_SUB_BG);
     /* the main engine drives the top LCD by default, the sub engine the
@@ -77,18 +155,32 @@ void ui_init(void) {
 
     apply_theme(BG_PALETTE);
     apply_theme(BG_PALETTE_SUB);
+
+    /* bitmap layer on BG2 of each engine, behind the text console (BG0);
+     * mapBase 1 = bitmap data 16KB into VRAM (console tiles + map live
+     * in the first 16KB) */
+    int bg_top = bgInit(2, BgType_Bmp8, BgSize_B8_256x256, 1, 0);
+    bmp_gfx[0] = (u8*)bgGetGfxPtr(bg_top);
+    int bg_bot = bgInitSub(2, BgType_Bmp8, BgSize_B8_256x256, 1, 0);
+    bmp_gfx[1] = (u8*)bgGetGfxPtr(bg_bot);
+    if (bmp_gfx[0]) memset(bmp_gfx[0], 0, BMP_SIZE);
+    if (bmp_gfx[1]) memset(bmp_gfx[1], 0, BMP_SIZE);
+    cur_scr = 0;
 }
 
 void ui_use_top(void) {
     consoleSelect(&top_console);
+    cur_scr = 0;
 }
 
 void ui_use_bottom(void) {
     consoleSelect(&bottom_console);
+    cur_scr = 1;
 }
 
 void ui_clear(void) {
     printf("\x1b[2J");
+    if (bmp_gfx[cur_scr]) memset(bmp_gfx[cur_scr], 0, BMP_SIZE);
 }
 
 void ui_color(UiColor c) {
@@ -166,7 +258,7 @@ void ui_button_glass(int row, int height, int icon, UiColor icon_color, const ch
 }
 
 void ui_button_glass_left(int row, int height, int icon, UiColor icon_color, const char* label) {
-    ui_button_style(row, height, 2, 30, icon, icon_color, label, 1, 1);
+    ui_button_style(row, height, 1, 30, icon, icon_color, label, 1, 1);
 }
 
 void ui_button_left(int row, int height, int icon, UiColor icon_color, const char* label) {
@@ -191,38 +283,35 @@ static void ui_button_style(int row, int height, int col_start, int col_end, int
     int inner = col_end - col_start - 1;
     int stacked = !glass && height >= 4;
     int mid = (height - 2) / 2;
-    UiColor frame = glass ? UI_GLASS : UI_DIM;
+
+    /* glass buttons: real bitmap image on the BG2 layer + console text
+     * floating on top (labels follow the selected language) */
+    if (glass) {
+        glass_rect(col_start * 8, row * 8,
+                   (col_end - col_start + 1) * 8, height * 8);
+        int n = height - 2;
+        int content_k = n >= 2 ? 1 : 0;
+        int r = row + 1 + content_k;
+        if (left_align) {
+            ui_print_left(r, col_start + 1, inner, icon, icon_color, label);
+        } else {
+            ui_print_centered(r, col_start + 1, inner, icon, icon_color, label);
+        }
+        return;
+    }
+
+    UiColor frame = UI_DIM;
 
     ui_color(frame);
     printf("\x1b[%d;%dH%c", row + 1, col_start + 1, ICON_CORNER_TL);
     for (int c = 0; c < inner; c++) iprintf("%c", ICON_HLINE_TOP);
     iprintf("%c", ICON_CORNER_TR);
 
-    /* glass layout: highlight band on top, dark edge at the bottom, the
-     * label floats on the plain background between them */
-    int n = height - 2;
-    int content_k = glass ? (n >= 2 ? 1 : 0) : 0;
-
     for (int r = row + 1; r < row_end; r++) {
         int k = r - (row + 1);
         ui_color(frame);
         printf("\x1b[%d;%dH%c", r + 1, col_start + 1, ICON_VLINE);
-        if (glass) {
-            if (k == content_k) {
-                if (left_align) {
-                    ui_print_left(r, col_start + 1, inner, icon, icon_color, label);
-                } else {
-                    ui_print_centered(r, col_start + 1, inner, icon, icon_color, label);
-                }
-            } else {
-                char fill = (k == 0) ? ICON_GLASS_TOP
-                          : (k == n - 1) ? ICON_GLASS_BOT
-                          : ICON_GLASS_MID;
-                ui_color(UI_GLASS);
-                printf("\x1b[%d;%dH", r + 1, col_start + 2);
-                for (int c = 0; c < inner; c++) iprintf("%c", fill);
-            }
-        } else if (stacked) {
+        if (stacked) {
             if (icon >= 0 && k == mid - 1) {
                 ui_print_icon_centered(r, col_start + 1, inner, icon, icon_color);
             } else if (k == mid) {
