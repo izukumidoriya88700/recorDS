@@ -15,9 +15,18 @@ static const char* const rows_azerty[4] = {
     "wxcvbn"
 };
 
+static const char* const rows_qwertz[4] = {
+    "1234567890",
+    "qwertzuiop",
+    "asdfghjkl",
+    "yxcvbnm"
+};
+
 int keyboard_char(KeyboardLayout layout, int row, int col, bool shift) {
     if (row < 0 || row > 3 || col < 0 || col > 9) return -1;
-    const char* r = (layout == KB_AZERTY) ? rows_azerty[row] : rows_qwerty[row];
+    const char* r = rows_qwerty[row];
+    if (layout == KB_AZERTY) r = rows_azerty[row];
+    else if (layout == KB_QWERTZ) r = rows_qwertz[row];
     if (col >= (int)strlen(r)) return -1;
     char c = r[col];
     if (shift && c >= 'a' && c <= 'z') c = (char)(c - 'a' + 'A');

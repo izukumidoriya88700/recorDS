@@ -405,6 +405,43 @@ static void icon_trash(int x0, int y0, const u8* sh) {
     }
 }
 
+/* glossy up arrow (shift) */
+static void icon_up(int x0, int y0, const u8* sh) {
+    for (int y = 3; y <= 6; y++) {                     /* head */
+        int half = y - 3;
+        for (int x = 7 - half; x <= 8 + half; x++)
+            bmp_px8(x0 + x, y0 + y, sh[icon_band(y)]);
+    }
+    for (int y = 7; y <= 13; y++) {                    /* shaft */
+        for (int x = 7; x <= 8; x++)
+            bmp_px8(x0 + x, y0 + y, sh[icon_band(y)]);
+    }
+    bmp_px8(x0 + 6, y0 + 5, GLASS_WHITE);              /* small sheen */
+    bmp_px8(x0 + 7, y0 + 5, GLASS_WHITE);
+}
+
+/* glossy checkmark (ok) */
+static void icon_check(int x0, int y0, const u8* sh) {
+    for (int i = 0; i <= 4; i++) {                     /* short arm    */
+        int y = 8 + i;
+        bmp_px8(x0 + 3 + i, y0 + y, sh[icon_band(y)]);
+        bmp_px8(x0 + 4 + i, y0 + y, sh[icon_band(y)]);
+        bmp_px8(x0 + 3 + i, y0 + y + 1, sh[icon_band(y + 1)]);
+        bmp_px8(x0 + 4 + i, y0 + y + 1, sh[icon_band(y + 1)]);
+    }
+    for (int i = 0; i <= 8; i++) {                     /* long arm     */
+        int x = 7 + (i * 6 + 4) / 8;                   /* 7..13        */
+        int y = 12 - i;
+        if (y < 0) break;
+        bmp_px8(x0 + x, y0 + y, sh[icon_band(y)]);
+        bmp_px8(x0 + x + 1, y0 + y, sh[icon_band(y)]);
+        bmp_px8(x0 + x, y0 + y + 1, sh[icon_band(y + 1)]);
+        bmp_px8(x0 + x + 1, y0 + y + 1, sh[icon_band(y + 1)]);
+    }
+    bmp_px8(x0 + 3, y0 + 8, GLASS_WHITE);              /* small sheen  */
+    bmp_px8(x0 + 4, y0 + 9, GLASS_WHITE);
+}
+
 /* draws the bitmap version of a console icon on the glass layer */
 static void glass_icon(int icon, int x, int y, UiColor color) {
     const u8* sh = hue_table(color);
@@ -452,6 +489,12 @@ static void glass_icon(int icon, int x, int y, UiColor color) {
         case ICON_TRASH:
             icon_trash(x, y, sh);
             break;
+        case ICON_UP:
+            icon_up(x, y, sh);
+            break;
+        case ICON_CHECK:
+            icon_check(x, y, sh);
+            break;
         default:
             break;
     }
@@ -462,6 +505,12 @@ static void glass_icon(int icon, int x, int y, UiColor color) {
  * the top screen) */
 void ui_glass_icon_at(int y, int x, int icon, UiColor color) {
     glass_icon(icon, x, y, color);
+}
+
+/* draws a rounded glass tile at an arbitrary pixel position of the
+ * current screen (used for the keyboard keys) */
+void ui_glass_rect_at(int x, int y, int w, int h) {
+    glass_rect(x, y, w, h);
 }
 
 

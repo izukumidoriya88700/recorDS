@@ -77,7 +77,9 @@ static void fmt_max_duration(u64 bytes, char* out, int n) {
 }
 
 static KeyboardLayout kb_layout(void) {
-    return g_settings.lang == LANG_FR ? KB_AZERTY : KB_QWERTY;
+    if (g_settings.lang == LANG_FR) return KB_AZERTY;
+    if (g_settings.lang == LANG_DE) return KB_QWERTZ;
+    return KB_QWERTY;
 }
 
 /* ------------------------------------------------------------------ */
@@ -331,30 +333,38 @@ static void draw_settings(void) {
 static void draw_name_screen(void) {
     ui_use_top();
     ui_clear();
-    ui_print_at_c(2, 0, UI_YELLOW, "\023 ");
-    ui_print_at_c(2, 2, UI_TEXT, tr(STR_ASK_NAME));
+    ui_glass_icon_at(12, 8, ICON_PENCIL, UI_YELLOW);
+    ui_print_at_c(2, 3, UI_TEXT, tr(STR_ASK_NAME));
     char line[40];
     snprintf(line, sizeof(line), "%s_", name_input);
     ui_print_at_c(5, 0, UI_TEXT, line);
 
     ui_use_bottom();
     ui_clear();
+    /* letter keys: one 16x16 glass tile per key, on a 24px grid.
+     * the character sits exactly in the middle of its tile. */
     for (int r = 0; r < 4; r++) {
-        char row[24];
-        int p = 0;
         for (int c = 0; c < 10; c++) {
             int ch = keyboard_char(kb_layout(), r, c, kb_shift);
-            row[p++] = ch >= 0 ? (char)ch : ' ';
-            row[p++] = ' ';
+            if (ch < 0) continue;
+            char s[2] = { (char)ch, 0 };
+            int row = 1 + 3 * r;
+            int col = 1 + 3 * c;
+            ui_glass_rect_at(col * 8 - 4, row * 8 - 4, 16, 16);
+            ui_print_at_c(row, col, UI_LABEL, s);
         }
-        row[p] = 0;
-        ui_print_at_c(4 + r * 2, 6, UI_LABEL, row);
     }
-    ui_button_cols(13, 3, 2, 7, ICON_UP, UI_DIM, tr(STR_KB_SHIFT));
-    ui_button_cols(13, 3, 24, 29, ICON_BACK, UI_DIM, tr(STR_KB_BACKSPACE));
-    ui_button_cols(16, 3, 2, 10, -1, UI_LABEL, tr(STR_KB_SPACE));
-    ui_button_cols(16, 3, 13, 18, ICON_CHECK, UI_BRIGHT_GREEN, tr(STR_KB_OK));
-    ui_button_cols(16, 3, 21, 29, ICON_CLOSE, UI_BRIGHT_RED, tr(STR_KB_CANCEL));
+    /* space bar directly below the keyboard */
+    ui_button_glass(13, 3, -1, UI_LABEL, tr(STR_KB_SPACE));
+    ui_button_glass_cols(17, 3, 1, 14, ICON_UP,
+                         kb_shift ? UI_BRIGHT_YELLOW : UI_DIM,
+                         tr(STR_KB_SHIFT));
+    ui_button_glass_cols(17, 3, 17, 30, ICON_BACK, UI_BRIGHT_RED,
+                         tr(STR_KB_BACKSPACE));
+    ui_button_glass_cols(20, 3, 1, 14, ICON_CHECK, UI_BRIGHT_GREEN,
+                         tr(STR_KB_OK));
+    ui_button_glass_cols(20, 3, 17, 30, ICON_CLOSE, UI_BRIGHT_RED,
+                         tr(STR_KB_CANCEL));
 }
 
 /* ------------------------------------------------------------------ */
@@ -566,43 +576,46 @@ static void handle_settings_touch(int px, int py) {
 
 static void handle_name_touch(int px, int py) {
     int col = ui_touch_col(px);
-    int row = ui_touch_row(py);
 
-    if (row >= 4 && row <= 10 && (row - 4) % 2 == 0 && col >= 6 && col <= 25) {
-        int kb_row = (row - 4) / 2;
-        int kb_col = (col - 6) / 2;
-        int ch = keyboard_char(kb_layout(), kb_row, kb_col, kb_shift);
-        if (ch >= 0 && name_len < MAX_NAME_LEN) {
-            name_input[name_len++] = ch;
-            name_input[name_len] = 0;
-            if (kb_shift) {
-                kb_shift = false;
+    /* letter keys: 16x16 glass tiles on a 24px grid starting at (4,4) */
+    if (px >= 4 && py >= 4) {
+        int kc = (px - 4) / 24;
+        int kr = (py - 4) / 24;
+        if (kc <= 9 && kr <= 3 &&
+            (px - 4) - kc * 24 < 16 && (py - 4) - kr * 24 < 16) {
+            int ch = keyboard_char(kb_layout(), kr, kc, kb_shift);
+            if (ch >= 0 && name_len < MAX_NAME_LEN) {
+                name_input[name_len++] = (char)ch;
+                name_input[name_len] = 0;
+                if (kb_shift) kb_shift = false;
                 draw_name_screen();
             }
+            return;
+        }
+    }
+    /* space bar directly below the keyboard */
+    if (ui_touch_hits(px, py, 13, 3)) {
+        if (name_len < MAX_NAME_LEN) {
+            name_input[name_len++] = ' ';
+            name_input[name_len] = 0;
             draw_name_screen();
         }
         return;
     }
-    if (row >= 13 && row <= 15) {
-        if (col <= 7) {
+    /* shift / backspace */
+    if (ui_touch_hits(px, py, 17, 3)) {
+        if (col <= 14) {
             kb_shift = !kb_shift;
             draw_name_screen();
-        } else if (col >= 24) {
-            if (name_len > 0) {
-                name_input[--name_len] = 0;
-                draw_name_screen();
-            }
+        } else if (name_len > 0) {
+            name_input[--name_len] = 0;
+            draw_name_screen();
         }
         return;
     }
-    if (row >= 16 && row <= 18) {
-        if (col <= 10) {
-            if (name_len < MAX_NAME_LEN) {
-                name_input[name_len++] = ' ';
-                name_input[name_len] = 0;
-                draw_name_screen();
-            }
-        } else if (col >= 13 && col <= 18) {
+    /* ok / cancel */
+    if (ui_touch_hits(px, py, 20, 3)) {
+        if (col <= 14) {
             char trimmed[MAX_NAME_LEN + 1];
             snprintf(trimmed, sizeof(trimmed), "%s", name_input);
             char* end = trimmed + strlen(trimmed);
@@ -615,7 +628,7 @@ static void handle_name_touch(int px, int py) {
                 settings_save();
             }
             finish_with_name(trimmed);
-        } else if (col >= 21) {
+        } else {
             remove(tmp_path);
             player_stop();
             state = ST_MENU;

@@ -266,6 +266,16 @@ static void test_keyboard(void) {
     CHECK(keyboard_char(KB_AZERTY, 3, 5, false) == 'n');
     CHECK(keyboard_char(KB_AZERTY, 3, 6, false) == -1);
 
+    CHECK(keyboard_char(KB_QWERTZ, 1, 0, false) == 'q');
+    CHECK(keyboard_char(KB_QWERTZ, 1, 4, false) == 't');
+    CHECK(keyboard_char(KB_QWERTZ, 1, 5, false) == 'z');
+    CHECK(keyboard_char(KB_QWERTZ, 1, 6, false) == 'u');
+    CHECK(keyboard_char(KB_QWERTZ, 2, 0, false) == 'a');
+    CHECK(keyboard_char(KB_QWERTZ, 3, 0, false) == 'y');
+    CHECK(keyboard_char(KB_QWERTZ, 3, 6, false) == 'm');
+    CHECK(keyboard_char(KB_QWERTZ, 3, 7, false) == -1);
+    CHECK(keyboard_char(KB_QWERTZ, 1, 0, true) == 'Q');
+
     CHECK(keyboard_special(4, 0) == KB_SHIFT);
     CHECK(keyboard_special(4, 3) == KB_SHIFT);
     CHECK(keyboard_special(4, 4) == KB_NONE);

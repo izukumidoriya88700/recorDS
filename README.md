@@ -23,7 +23,9 @@ tous les boutons), 5 langues (Francais, English, Espanol, Italiano, Deutsch).
   - **Format** : WAV 8 bits ou WAV 16 bits ;
   - **Qualite** : bas (8000 Hz), moyen (16000 Hz), haut (22050 Hz) ;
   - **Nom par defaut** : `record N` automatique (compteur persistant), ou
-    demande du nom en fin d'enregistrement (clavier tactile AZERTY/QWERTY
+    demande du nom en fin d'enregistrement (clavier tactile AZERTY/QWERTY/
+    QWERTZ selon la langue, touches en tuiles de verre avec dégradé,
+    barre espace sous le clavier
     selon la langue, avec Maj / Effacer / Espace / OK / Annuler) ;
   - **Langue** : Francais, English, Espanol, Italiano, Deutsch.
 
@@ -105,7 +107,7 @@ source/recorder.c     micro -> WAV streame (double buffer + flush SD)
 source/player.c       lecture WAV en streaming (double buffer SD, duree illimitee)
 source/settings.c     parametres persistants
 source/i18n.c         textes en 5 langues
-source/keyboard.c     claviers AZERTY / QWERTY
+source/keyboard.c     claviers AZERTY / QWERTY / QWERTZ
 source/ui.c           theme sombre, consoles haut/bas, boutons tactiles
 source/font_icons.h   codes des glyphes d'icones
 source/app_font_data.h police console + icones (genere par tools/make_font.py)

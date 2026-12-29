@@ -5,7 +5,8 @@
 
 typedef enum {
     KB_QWERTY = 0,
-    KB_AZERTY = 1
+    KB_AZERTY = 1,
+    KB_QWERTZ = 2
 } KeyboardLayout;
 
 typedef enum {
