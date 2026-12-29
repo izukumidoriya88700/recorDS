@@ -163,6 +163,8 @@ static void test_settings(void) {
 
     /* theme out of range in the file falls back to the default */
     {
+        remove(SETTINGS_FILE);
+        remove(LEGACY_SETTINGS_FILE);
         FILE* tf = fopen(SETTINGS_FILE, "w");
         CHECK(tf != NULL);
         fprintf(tf, "theme=99\n");

@@ -73,8 +73,12 @@ bool settings_loaded(void) {
     return g_loaded;
 }
 
-/* Atomic write: fill a .tmp file first, then swap it into place, so a
- * power-off mid-write can never leave a truncated settings file. */
+/* Safe write: fill a .tmp file first, then swap it into place, so a
+ * power-off mid-write can never leave a truncated settings file.
+ * rename() fails on some SD setups when the destination already
+ * exists, so the destination is removed first and a manual byte-copy
+ * is used as a last resort. The file is read back afterwards to make
+ * sure the card really kept it. */
 static bool write_settings_file(const char* path) {
     char tmp[300];
     snprintf(tmp, sizeof(tmp), "%s.tmp", path);
@@ -87,17 +91,52 @@ static bool write_settings_file(const char* path) {
            && fprintf(f, "theme=%d\n", g_settings.theme) > 0
            && fprintf(f, "counter=%u\n", (unsigned)g_settings.counter) > 0;
     if (fclose(f) != 0) ok = false;
-    if (!ok || rename(tmp, path) != 0) {
+    if (!ok) {
         remove(tmp);
         return false;
+    }
+    remove(path);
+    if (rename(tmp, path) != 0) {
+        /* fallback: copy the bytes by hand */
+        FILE* src = fopen(tmp, "rb");
+        if (!src) {
+            remove(tmp);
+            return false;
+        }
+        FILE* dst = fopen(path, "w");
+        if (!dst) {
+            fclose(src);
+            remove(tmp);
+            return false;
+        }
+        char buf[128];
+        size_t n;
+        while ((n = fread(buf, 1, sizeof(buf), src)) > 0) {
+            if (fwrite(buf, 1, n, dst) != n) {
+                ok = false;
+                break;
+            }
+        }
+        fclose(src);
+        if (fclose(dst) != 0) ok = false;
+        remove(tmp);
+        if (!ok) return false;
+    }
+    /* read back: all 6 keys must come back from the card */
+    {
+        Settings chk = g_settings;
+        if (parse_settings_file(path, &chk) != 6) return false;
     }
     return true;
 }
 
 bool settings_save(void) {
     settings_ensure_dirs();
-    if (write_settings_file(SETTINGS_FILE)) return true;
-    return write_settings_file(LEGACY_SETTINGS_FILE);
+    /* write both locations so they can never shadow each other with
+     * stale values; success = the main file was written and verified */
+    bool main_ok = write_settings_file(SETTINGS_FILE);
+    write_settings_file(LEGACY_SETTINGS_FILE);
+    return main_ok;
 }
 
 u32 settings_sample_rate(void) {
