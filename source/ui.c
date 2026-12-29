@@ -178,13 +178,17 @@ static void icon_ball(int x0, int y0, const u8* sh) {
     }
 }
 
-/* glossy rounded square (aero glass tile); with_mic adds a clean white
- * microphone (capsule with grille + bracket + stem + base) */
+/* glossy rounded square (aero glass tile); with_mic adds a clean light
+ * microphone on a darker background (user's reference image: white
+ * capsule with dark grille on a deep blue tile) */
 static void icon_square(int x0, int y0, const u8* sh, int with_mic) {
     for (int y = 0; y < 16; y++) {
         for (int x = 0; x < 16; x++) {
             if (!in_rrect(x, y, 0, 0, 16, 16, 5)) continue;
-            bmp_px8(x0 + x, y0 + y, sh[icon_band(y)]);
+            /* mic tile: use only the dark half of the gradient so the
+             * background stays clearly darker than the other icons */
+            bmp_px8(x0 + x, y0 + y,
+                    with_mic ? sh[5 + (icon_band(y) * 8) / 13] : sh[icon_band(y)]);
         }
     }
     /* aero sheen: diagonal reflection in the upper-left */
@@ -193,13 +197,15 @@ static void icon_square(int x0, int y0, const u8* sh, int with_mic) {
             if (in_sheen(x, y, 6) && in_rrect(x, y, 0, 0, 16, 16, 5))
                 bmp_px8(x0 + x, y0 + y, GLASS_WHITE);
     if (!with_mic) return;
-    /* white microphone, voice-memo proportions */
+    /* light microphone: white capsule shaded light blue at the bottom,
+     * dark blue grille lines, white bracket + stem + base */
     for (int y = 1; y <= 9; y++)                           /* capsule */
         for (int x = 5; x <= 10; x++)
-            if (in_rrect(x, y, 5, 1, 6, 9, 3)) bmp_px8(x0 + x, y0 + y, GLASS_WHITE);
+            if (in_rrect(x, y, 5, 1, 6, 9, 3))
+                bmp_px8(x0 + x, y0 + y, (y <= 5) ? GLASS_WHITE : sh[1]);
     for (int gx = 5; gx <= 10; gx++) {                     /* grille lines */
-        bmp_px8(x0 + gx, y0 + 4, sh[7]);
-        bmp_px8(x0 + gx, y0 + 6, sh[7]);
+        bmp_px8(x0 + gx, y0 + 4, sh[10]);
+        bmp_px8(x0 + gx, y0 + 6, sh[10]);
     }
     for (int y = 2; y <= 10; y++) {                        /* U-bracket */
         bmp_px8(x0 + 4, y0 + y, GLASS_WHITE);
