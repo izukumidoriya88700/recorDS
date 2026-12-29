@@ -614,7 +614,7 @@ typedef struct {
 static const ThemeDef theme_defs[UI_THEME_COUNT] = {
     /* bg               ga             gb        */
     { RGB15(3, 3, 3),   { 6, 7, 8 },   { 3, 3, 3 } },   /* dark         */
-    { RGB15(26, 28, 31), { 31, 31, 31 }, { 27, 29, 32 } }, /* light        */
+    { RGB15(26, 28, 31), { 31, 31, 31 }, { 27, 29, 31 } }, /* light        */
     { RGB15(4, 16, 9),  { 12, 25, 15 }, { 5, 17, 10 } }, /* green theme  */
     { RGB15(20, 4, 5),  { 28, 12, 13 }, { 20, 5, 6 } },  /* red theme    */
     { RGB15(14, 8, 20), { 23, 16, 28 }, { 15, 9, 21 } },  /* mauve theme  */
@@ -623,6 +623,49 @@ static const ThemeDef theme_defs[UI_THEME_COUNT] = {
 };
 
 static void apply_theme(u16* pal);
+
+/* per-theme text accents: on the colored themes the accent that matches
+ * the background hue is brightened (so it never blends in) and the main
+ * text gets a subtle tint of the theme color */
+static void fix_accents(int t) {
+    u16 text, border;
+    switch (t) {
+        case UI_THEME_PASTEL_GREEN:
+            theme_text[2]  = RGB15(14, 31, 18);   /* green        */
+            theme_text[10] = RGB15(16, 31, 22);   /* bright green */
+            text = RGB15(26, 31, 28);
+            border = RGB15(16, 24, 19);
+            break;
+        case UI_THEME_PASTEL_RED:
+            theme_text[1]  = RGB15(31, 12, 12);   /* red          */
+            theme_text[9]  = RGB15(31, 8, 8);     /* bright red   */
+            text = RGB15(31, 26, 26);
+            border = RGB15(26, 16, 17);
+            break;
+        case UI_THEME_PASTEL_MAUVE:
+            theme_text[5]  = RGB15(29, 16, 31);   /* magenta      */
+            theme_text[13] = RGB15(31, 18, 31);   /* br. magenta  */
+            text = RGB15(29, 26, 31);
+            border = RGB15(22, 17, 26);
+            break;
+        case UI_THEME_PASTEL_PINK:
+            theme_text[5]  = RGB15(31, 18, 26);   /* magenta      */
+            theme_text[13] = RGB15(31, 22, 29);   /* br. magenta  */
+            text = RGB15(31, 27, 30);
+            border = RGB15(26, 18, 22);
+            break;
+        case UI_THEME_PASTEL_BLUE:
+            theme_text[4]  = RGB15(14, 20, 31);   /* blue         */
+            theme_text[12] = RGB15(18, 26, 31);   /* bright blue  */
+            text = RGB15(26, 29, 31);
+            border = RGB15(17, 21, 27);
+            break;
+        default:
+            return;
+    }
+    theme_text[15] = text;    /* main text color  */
+    theme_text[0] = border;   /* glass border     */
+}
 
 void ui_set_theme(int t) {
     if (t < 0 || t >= UI_THEME_COUNT) t = 0;
@@ -645,6 +688,7 @@ void ui_set_theme(int t) {
         };
         for (int i = 0; i < 16; i++) theme_text[i] = dark[i];
     }
+    fix_accents(t);
     apply_theme(BG_PALETTE);
     apply_theme(BG_PALETTE_SUB);
 }
