@@ -4,3 +4,4 @@ build/
 !recorDS.nds
 *.map
 *.d
+__pycache__/

@@ -90,6 +90,18 @@ ICONS = {
         "####....",
         ".##.....",
     ],
+    0x60: [  # full block (spectrum analyzer bars; 1px right gap so
+             # adjacent bars stay separated). Replaces the backtick,
+             # which the app never prints.
+        "#######.",
+        "#######.",
+        "#######.",
+        "#######.",
+        "#######.",
+        "#######.",
+        "#######.",
+        "#######.",
+    ],
     0x0E: [  # medium dot (blink alternate)
         "........",
         "...##...",

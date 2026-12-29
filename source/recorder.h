@@ -24,6 +24,11 @@ u32 recorder_elapsed_ms(void);
 u32 recorder_rate(void);
 bool recorder_16bit(void);
 
+/* Fill bands[0..nbands-1] with the spectrum analyzer bar heights (0..10)
+ * computed from the most recent microphone samples. Bands are roughly
+ * logarithmic in frequency (80 Hz .. 7 kHz). Zeros when idle. */
+void recorder_spectrum(int* bands, int nbands);
+
 void recorder_mic_callback(void* data, int length);
 
 #endif

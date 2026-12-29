@@ -24,6 +24,67 @@ static volatile signed char stage_active;
 static volatile bool stage_flush_pending;
 static volatile signed char stage_flush_idx;
 
+/* ---------------- spectrum analyzer ---------------- */
+
+#define SPEC_N 256                 /* analyzed window, in samples */
+#define SPEC_BANDS 26              /* number of frequency bands */
+
+/* Goertzel coefficients 2*cos(2*pi*f/rate) in Q1.13, precomputed for the
+ * three supported sample rates. Band centres are roughly logarithmic from
+ * 80 Hz to 7 kHz (26 bands). Bands above ~0.95*rate/2 are zeroed (their
+ * coefficient becomes 0 and they are reported as empty). */
+static const s16 spec_coeff_8000[SPEC_BANDS] = {
+     16352, 16338, 16318, 16290, 16249, 16191, 16108, 15990, 15821, 15582, 15240, 14757, 14074,
+     13115, 11778,  9937,  7444,  4154,   -18, -4982,-10266,-14729,     0,     0,     0,     0,
+};
+static const s16 spec_coeff_16000[SPEC_BANDS] = {
+     16376, 16372, 16367, 16360, 16350, 16336, 16315, 16285, 16243, 16182, 16096, 15972, 15796,
+     15545, 15189, 14684, 13971, 12971, 11579,  9665,  7080,  3682,  -599, -5640,-10900,-15137,
+};
+static const s16 spec_coeff_22050[SPEC_BANDS] = {
+     16380, 16378, 16375, 16372, 16366, 16359, 16348, 16332, 16310, 16278, 16232, 16167, 16073,
+     15941, 15751, 15481, 15098, 14556, 13791, 12719, 11230,  9190,  6447,  2869, -1590, -6739,
+};
+
+static s16 spec_hist[SPEC_N];      /* ring of the latest samples */
+static u32 spec_pos;               /* next write index in the ring */
+static u32 spec_count;             /* valid samples in the ring (<= SPEC_N) */
+
+static s32 isqrt32(s32 v) {
+    s32 res = 0, bit = 1 << 30;
+    if (v <= 0) return 0;
+    while (bit > v) bit >>= 2;
+    while (bit) {
+        if (v >= res + bit) {
+            v -= res + bit;
+            res = (res >> 1) + bit;
+        } else {
+            res >>= 1;
+        }
+        bit >>= 2;
+    }
+    return res;
+}
+
+/* append freshly captured mic samples to the analyzer ring */
+static void spec_capture(const u8* p, u32 len) {
+    int bps = rec_bits16 ? 2 : 1;
+    u32 n = len / (u32)bps;
+    for (u32 i = 0; i < n; i++) {
+        s16 v;
+        if (bps == 2) {
+            v = (s16)(p[0] | (p[1] << 8));
+            p += 2;
+        } else {
+            v = (s16)((((int)p[0]) - 128) << 8);
+            p += 1;
+        }
+        spec_hist[spec_pos] = v;
+        spec_pos = (spec_pos + 1u) & (SPEC_N - 1u);
+        if (spec_count < SPEC_N) spec_count++;
+    }
+}
+
 static void write_u32_le(FILE* f, long offset, u32 v) {
     u8 b[4];
     b[0] = (u8)(v & 0xFF);
@@ -56,6 +117,7 @@ static bool flush_stage(int idx) {
 void recorder_mic_callback(void* data, int length) {
     if (rec_state != REC_RECORDING || !data || length <= 0) return;
     DC_InvalidateRange(data, (u32)length);
+    spec_capture((const u8*)data, (u32)length);
     int cur = stage_active;
     if (stage_len[cur] + (u32)length > STAGE_SIZE) {
         if (stage_flush_pending) return;
@@ -101,6 +163,8 @@ bool recorder_start(const char* path, u32 rate, bool bits16) {
     rec_rate = rate;
     rec_bits16 = bits16;
     rec_bytes = 0;
+    spec_pos = 0;
+    spec_count = 0;
     stage_len[0] = 0;
     stage_len[1] = 0;
     stage_active = 0;
@@ -203,4 +267,62 @@ u32 recorder_rate(void) {
 
 bool recorder_16bit(void) {
     return rec_bits16;
+}
+
+void recorder_spectrum(int* bands, int nbands) {
+    int b;
+    if (!bands || nbands <= 0) return;
+    if (nbands > SPEC_BANDS) nbands = SPEC_BANDS;
+    if (rec_state == REC_IDLE || spec_count == 0) {
+        for (b = 0; b < nbands; b++) bands[b] = 0;
+        return;
+    }
+    const s16* coeff = (rec_rate <= 10000u) ? spec_coeff_8000
+                     : (rec_rate <= 18000u) ? spec_coeff_16000
+                     : spec_coeff_22050;
+
+    /* raw window, oldest sample first (16-bit PCM scale) */
+    s32 win[SPEC_N];
+    u32 start = (spec_pos + SPEC_N - spec_count) & (SPEC_N - 1u);
+    s32 peak = 0;
+    for (u32 i = 0; i < spec_count; i++) {
+        s32 v = spec_hist[(start + i) & (SPEC_N - 1u)];
+        win[i] = v;
+        if (v > peak) peak = v;
+        if (-v > peak) peak = -v;
+    }
+    for (u32 i = spec_count; i < SPEC_N; i++) win[i] = 0;
+
+    /* silence gate: below this level it's just background noise */
+    if (peak < 100) {
+        for (b = 0; b < nbands; b++) bands[b] = 0;
+        return;
+    }
+    /* normalize the window so its peak sits around +/-128 (auto gain,
+     * capped at 16x so near-silence doesn't get fully amplified) */
+    s32 gain = (128 << 8) / peak;
+    if (gain > 4096) gain = 4096;
+    s16 winq[SPEC_N];
+    for (u32 i = 0; i < SPEC_N; i++) {
+        s32 x = (win[i] * gain) >> 8;
+        if (x > 128) x = 128;
+        else if (x < -128) x = -128;
+        winq[i] = (s16)x;
+    }
+
+    for (b = 0; b < nbands; b++) {
+        s32 c = coeff[b];
+        if (c == 0) { bands[b] = 0; continue; }
+        s32 s1 = 0, s2 = 0;
+        for (int i = 0; i < SPEC_N; i++) {
+            s32 s = winq[i] + ((c * s1) >> 13) - s2;
+            s2 = s1;
+            s1 = s;
+        }
+        s64 p = (s64)s1 * s1 + (s64)s2 * s2 - ((s64)c * s1 >> 13) * s2;
+        if (p < 0) p = 0;
+        s32 h = isqrt32((s32)p) / 1638;   /* ~10 bars at full scale */
+        if (h > 10) h = 10;
+        bands[b] = h;
+    }
 }

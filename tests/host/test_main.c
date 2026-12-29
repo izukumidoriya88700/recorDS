@@ -343,6 +343,26 @@ static void test_recorder(void) {
     CHECK(recorder_bytes() == 15000);
     CHECK(recorder_elapsed_ms() == 468); /* 15000*1000/32000 */
 
+    /* spectrum analyzer: heights in range, loud pattern gives energy */
+    {
+        int bands[26];
+        recorder_spectrum(bands, 26);
+        int nonzero = 0, total = 0;
+        for (int i = 0; i < 26; i++) {
+            CHECK(bands[i] >= 0 && bands[i] <= 10);
+            if (bands[i] > 0) nonzero++;
+            total += bands[i];
+        }
+        CHECK(nonzero > 0);
+        CHECK(total > 0);
+        int few[4];
+        recorder_spectrum(few, 4);
+        for (int i = 0; i < 4; i++) CHECK(few[i] >= 0 && few[i] <= 10);
+        recorder_spectrum(NULL, 26);   /* must be ignored, not crash */
+        recorder_spectrum(bands, 0);   /* ditto */
+        CHECK(recorder_state() == REC_RECORDING);
+    }
+
     /* pause stops the mic, data kept */
     recorder_pause();
     CHECK(recorder_state() == REC_PAUSED);

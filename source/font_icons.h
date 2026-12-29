@@ -14,6 +14,8 @@ enum {
     ICON_PLAY      = 0x05,
     ICON_GEAR      = 0x06,
     ICON_NOTE      = 0x07,
+    ICON_BLOCK     = 0x60, /* full block for spectrum bars; replaces the
+                            * backtick, which the app never prints */
     ICON_DOT_MED   = 0x0E, /* blink alternate of ICON_DOT_BIG */
     ICON_MIC       = 0x0D, /* bitmap-only glossy icon (square + white mic);
                             * never printed on the console (0x0D is

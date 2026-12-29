@@ -131,7 +131,10 @@ static void draw_rec_screen(void) {
             break;
         default: break;
     }
-    ui_print_at_c(20, 0, UI_DIM, tr(STR_TOUCH_REC));
+    /* hint only while idle: the spectrum analyzer takes over rows 12-21
+     * while recording */
+    if (recorder_state() == REC_IDLE)
+        ui_print_at_c(20, 0, UI_DIM, tr(STR_TOUCH_REC));
 
     ui_use_bottom();
     ui_clear();
@@ -145,7 +148,36 @@ static void draw_rec_screen(void) {
         ui_button_glass(12, 4, ICON_STOP, UI_BRIGHT_RED, tr(STR_STOP));
     } else {
         ui_button_glass(4, 6, ICON_DOT_BIG, UI_BRIGHT_RED, "REC");
-        ui_button(16, 3, ICON_BACK, UI_DIM, tr(STR_BACK));
+        ui_button_glass(16, 3, ICON_BACK, UI_BLUE, tr(STR_BACK));
+    }
+}
+
+/* spectrum analyzer display: 26 bars, 10 rows, bottom-left area of the
+ * top screen (rows 12-21, columns 3-28) */
+#define SPEC_BARS 26
+#define SPEC_H 10
+#define SPEC_X 3
+#define SPEC_ROW0 12
+
+static void draw_spectrum(void) {
+    static int smooth[SPEC_BARS];
+    int bands[SPEC_BARS];
+    recorder_spectrum(bands, SPEC_BARS);
+    ui_use_top();
+    for (int c = 0; c < SPEC_BARS; c++) {
+        int h = bands[c];
+        int prev = (smooth[c] * 3) / 4;   /* bars fall slowly, rise fast */
+        if (h < prev) h = prev;
+        smooth[c] = h;
+        for (int r = 0; r < SPEC_H; r++) {
+            int row = SPEC_ROW0 + (SPEC_H - 1 - r);
+            if (r < h) {
+                UiColor col = r < 4 ? UI_GREEN : (r < 7 ? UI_YELLOW : UI_RED);
+                ui_print_at_c(row, SPEC_X + c, col, "\140");
+            } else {
+                ui_print_at_c(row, SPEC_X + c, UI_TEXT, " ");
+            }
+        }
     }
 }
 
@@ -183,6 +215,11 @@ static void update_rec_info(void) {
             snprintf(line, sizeof(line), "%s: %s", tr(STR_MAX), mx);
             ui_print_at_c(9, 0, UI_DIM, line);
         }
+    }
+
+    /* live spectrum while recording (or frozen while paused) */
+    if (recorder_state() == REC_RECORDING || recorder_state() == REC_PAUSED) {
+        if ((g_frames & 1u) == 0) draw_spectrum();
     }
 }
 
