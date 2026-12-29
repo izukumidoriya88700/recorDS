@@ -294,17 +294,15 @@ void recorder_spectrum(int* bands, int nbands) {
     for (u32 i = spec_count; i < SPEC_N; i++) win[i] = 0;
 
     /* silence gate: below this level it's just background noise */
-    if (peak < 100) {
+    if (peak < 300) {
         for (b = 0; b < nbands; b++) bands[b] = 0;
         return;
     }
-    /* normalize the window so its peak sits around +/-128 (auto gain,
-     * capped at 16x so near-silence doesn't get fully amplified) */
-    s32 gain = (128 << 8) / peak;
-    if (gain > 4096) gain = 4096;
+    /* fixed scale (no auto gain: keeps the display calm and prevents
+     * background noise from lighting the low bands) */
     s16 winq[SPEC_N];
     for (u32 i = 0; i < SPEC_N; i++) {
-        s32 x = (win[i] * gain) >> 8;
+        s32 x = win[i] >> 3;
         if (x > 128) x = 128;
         else if (x < -128) x = -128;
         winq[i] = (s16)x;
@@ -321,7 +319,10 @@ void recorder_spectrum(int* bands, int nbands) {
         }
         s64 p = (s64)s1 * s1 + (s64)s2 * s2 - ((s64)c * s1 >> 13) * s2;
         if (p < 0) p = 0;
-        s32 h = isqrt32((s32)p) / 1638;   /* ~10 bars at full scale */
+        /* band floor: ignore the residual noise each band picks up */
+        s32 mag = isqrt32((s32)p);
+        if (mag < 2200) { bands[b] = 0; continue; }
+        s32 h = (mag - 2200) / 1638;      /* ~10 bars at full scale */
         if (h > 10) h = 10;
         bands[b] = h;
     }

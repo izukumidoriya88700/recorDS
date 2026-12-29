@@ -12,7 +12,7 @@ SRC := tests/host/test_main.c \
 
 test:
 	@mkdir -p /tmp/recorDS_host/recordings
-	$(CC) $(CFLAGS) $(SRC) -o /tmp/recorDS_host_tests
+	$(CC) $(CFLAGS) $(SRC) -o /tmp/recorDS_host_tests -lm
 	/tmp/recorDS_host_tests
 
 # Syntax check of the UI and main state machine against the mock libnds API

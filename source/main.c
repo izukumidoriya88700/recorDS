@@ -163,12 +163,14 @@ static void draw_spectrum(void) {
     static int smooth[SPEC_BARS];
     int bands[SPEC_BARS];
     recorder_spectrum(bands, SPEC_BARS);
+    bool live = recorder_state() == REC_RECORDING;
     ui_use_top();
     for (int c = 0; c < SPEC_BARS; c++) {
         int h = bands[c];
         int prev = (smooth[c] * 3) / 4;   /* bars fall slowly, rise fast */
         if (h < prev) h = prev;
         smooth[c] = h;
+        if (live && h == 0) h = 1;   /* small green base: all 26 bars visible */
         for (int r = 0; r < SPEC_H; r++) {
             int row = SPEC_ROW0 + (SPEC_H - 1 - r);
             if (r < h) {
