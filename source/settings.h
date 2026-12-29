@@ -44,6 +44,7 @@ typedef struct {
     Quality quality;
     NamingMode naming;
     int lang;
+    int theme;      /* UI color theme, 0..6 (see ui.h UI_THEME_COUNT) */
     u32 counter;
 } Settings;
 

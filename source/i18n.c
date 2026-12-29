@@ -55,7 +55,10 @@ static const Language languages[LANG_COUNT] = {
             "Supprimer cet enregistrement ?",
             "Oui",
             "Non",
-            "Supprime !"
+            "Supprime !",
+            "Theme",
+            "Enregistre !",
+            "Erreur : sauvegarde impossible"
         }
     },
     /* EN */
@@ -112,7 +115,10 @@ static const Language languages[LANG_COUNT] = {
             "Delete this recording?",
             "Yes",
             "No",
-            "Deleted!"
+            "Deleted!",
+            "Theme",
+            "Saved!",
+            "Error: could not save"
         }
     },
     /* ES */
@@ -169,7 +175,10 @@ static const Language languages[LANG_COUNT] = {
             "Eliminar esta grabacion?",
             "Si",
             "No",
-            "Eliminado!"
+            "Eliminado!",
+            "Tema",
+            "Guardado!",
+            "Error: no se pudo guardar"
         }
     },
     /* IT */
@@ -226,7 +235,10 @@ static const Language languages[LANG_COUNT] = {
             "Eliminare questa registrazione?",
             "Si",
             "No",
-            "Eliminato!"
+            "Eliminato!",
+            "Tema",
+            "Salvato!",
+            "Errore: salvataggio non riuscito"
         }
     },
     /* DE */
@@ -283,7 +295,10 @@ static const Language languages[LANG_COUNT] = {
             "Diese Aufnahme loeschen?",
             "Ja",
             "Nein",
-            "Geloescht!"
+            "Geloescht!",
+            "Design",
+            "Gespeichert!",
+            "Fehler: Speichern fehlgeschlagen"
         }
     }
 };

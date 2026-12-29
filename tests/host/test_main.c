@@ -141,12 +141,14 @@ static void test_settings(void) {
     CHECK(g_settings.quality == Q_MEDIUM);
     CHECK(g_settings.naming == NAME_AUTO);
     CHECK(g_settings.lang == 0);
+    CHECK(g_settings.theme == 0);
     CHECK(g_settings.counter == 0);
 
     g_settings.format = FMT_WAV8;
     g_settings.quality = Q_HIGH;
     g_settings.naming = NAME_ASK;
     g_settings.lang = LANG_DE;
+    g_settings.theme = 5;
     g_settings.counter = 42;
     CHECK(settings_save());
 
@@ -156,7 +158,27 @@ static void test_settings(void) {
     CHECK(g_settings.quality == Q_HIGH);
     CHECK(g_settings.naming == NAME_ASK);
     CHECK(g_settings.lang == LANG_DE);
+    CHECK(g_settings.theme == 5);
     CHECK(g_settings.counter == 42);
+
+    /* theme out of range in the file falls back to the default */
+    {
+        FILE* tf = fopen(SETTINGS_FILE, "w");
+        CHECK(tf != NULL);
+        fprintf(tf, "theme=99\n");
+        fclose(tf);
+        settings_defaults();
+        CHECK(!settings_load());   /* nothing recognized -> keep defaults */
+        CHECK(g_settings.theme == 0);
+        /* restore the full roundtrip file for the checks below */
+        g_settings.format = FMT_WAV8;
+        g_settings.quality = Q_HIGH;
+        g_settings.naming = NAME_ASK;
+        g_settings.lang = LANG_DE;
+        g_settings.theme = 5;
+        g_settings.counter = 42;
+        CHECK(settings_save());
+    }
 
     /* atomic save: no .tmp leftover, and the saved file reloads */
     CHECK(settings_save());

@@ -24,7 +24,20 @@ typedef enum {
     UI_BRIGHT_CYAN    = 46
 } UiColor;
 
+/* UI color themes (indices used by the settings screen swatches) */
+enum {
+    UI_THEME_DARK = 0,
+    UI_THEME_LIGHT,
+    UI_THEME_PASTEL_GREEN,
+    UI_THEME_PASTEL_RED,
+    UI_THEME_PASTEL_MAUVE,
+    UI_THEME_PASTEL_PINK,
+    UI_THEME_PASTEL_BLUE,
+    UI_THEME_COUNT
+};
+
 void ui_init(void);
+void ui_set_theme(int theme);
 void ui_use_top(void);
 void ui_use_bottom(void);
 void ui_clear(void);
@@ -44,6 +57,7 @@ void ui_button_glass_cols(int row, int height, int col_start, int col_end, int i
 void ui_button_glass_left(int row, int height, int icon, UiColor icon_color, const char* label);
 void ui_glass_panel(int row, int height, int col_start, int col_end);
 void ui_glass_rect_at(int x, int y, int w, int h);
+void ui_theme_squares(int x, int y, int current);
 void ui_glass_icon_at(int y, int x, int icon, UiColor color);
 bool ui_touch_hits(int px, int py, int row, int height);
 int ui_touch_col(int px);

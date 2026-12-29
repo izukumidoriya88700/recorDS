@@ -20,6 +20,7 @@ void settings_defaults(void) {
     g_settings.quality = Q_MEDIUM;
     g_settings.naming = NAME_AUTO;
     g_settings.lang = 0;
+    g_settings.theme = 0;
     g_settings.counter = 0;
 }
 
@@ -46,6 +47,9 @@ static int parse_settings_file(const char* path, Settings* s) {
         } else if (sscanf(line, "counter=%d", &v) == 1 && v >= 0) {
             s->counter = (u32)v;
             recognized++;
+        } else if (sscanf(line, "theme=%d", &v) == 1 && v >= 0 && v < 7) {
+            s->theme = v;   /* 7 UI themes (ui.h UI_THEME_COUNT) */
+            recognized++;
         }
     }
     fclose(f);
@@ -53,16 +57,16 @@ static int parse_settings_file(const char* path, Settings* s) {
 }
 
 bool settings_load(void) {
-    const char* const paths[2] = { SETTINGS_FILE, LEGACY_SETTINGS_FILE };
-    for (int i = 0; i < 2; i++) {
-        Settings s = g_settings;
-        if (parse_settings_file(paths[i], &s) > 0) {
-            g_settings = s;
-            g_loaded = true;
-            return true;
-        }
-    }
-    return false;
+    /* read both locations and keep the one with the most recognized
+     * keys, so a stale file can never shadow a newer one */
+    Settings a = g_settings;
+    int na = parse_settings_file(SETTINGS_FILE, &a);
+    Settings b = g_settings;
+    int nb = parse_settings_file(LEGACY_SETTINGS_FILE, &b);
+    if (na <= 0 && nb <= 0) return false;
+    g_settings = (nb > na) ? b : a;
+    g_loaded = true;
+    return true;
 }
 
 bool settings_loaded(void) {
@@ -80,6 +84,7 @@ static bool write_settings_file(const char* path) {
            && fprintf(f, "quality=%d\n", (int)g_settings.quality) > 0
            && fprintf(f, "naming=%d\n", (int)g_settings.naming) > 0
            && fprintf(f, "lang=%d\n", g_settings.lang) > 0
+           && fprintf(f, "theme=%d\n", g_settings.theme) > 0
            && fprintf(f, "counter=%u\n", (unsigned)g_settings.counter) > 0;
     if (fclose(f) != 0) ok = false;
     if (!ok || rename(tmp, path) != 0) {

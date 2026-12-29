@@ -38,6 +38,7 @@ static int playing_idx;
 static bool delete_mode;     /* list: tap an entry to delete it  */
 static int confirm_idx;      /* entry pending delete confirmation */
 static u32 deleted_frames;   /* "Deleted!" flash remaining frames */
+static u32 saved_frames;     /* "Saved!" flash remaining frames    */
 
 static char name_input[MAX_NAME_LEN + 1];
 static int name_len;
@@ -310,11 +311,13 @@ static void draw_settings(void) {
     ui_use_bottom();
     ui_clear();
     /* glass panels behind each setting row (same zones as the touch
-     * handler: rows 1-3, 5-7, 9-11, 13-15; same width as the buttons) */
+     * handler: rows 1-3, 5-7, 9-11, 13-15, 17-19; same width as the
+     * buttons) */
     ui_glass_panel(1, 3, 1, 30);
     ui_glass_panel(5, 3, 1, 30);
     ui_glass_panel(9, 3, 1, 30);
     ui_glass_panel(13, 3, 1, 30);
+    ui_glass_panel(17, 3, 1, 30);
     ui_glass_icon_at(8, 12, ICON_NOTE, UI_BLUE);
     ui_print_at_c(1, 4, UI_DIM, tr(STR_SET_FORMAT));
     ui_print_at_c(2, 4, UI_TEXT, fmt_val);
@@ -327,7 +330,10 @@ static void draw_settings(void) {
     ui_glass_icon_at(104, 12, ICON_BUBBLE, UI_BRIGHT_MAGENTA);
     ui_print_at_c(13, 4, UI_DIM, tr(STR_SET_LANG));
     ui_print_at_c(14, 4, UI_TEXT, lang_native_name((Lang)g_settings.lang));
-    ui_button_glass(18, 3, ICON_BACK, UI_BLUE, tr(STR_BACK));
+    ui_print_at_c(17, 4, UI_DIM, tr(STR_THEME));
+    /* 7 theme swatches on the theme row (16px squares, 32px pitch) */
+    ui_theme_squares(18, 140, g_settings.theme);
+    ui_button_glass(21, 3, ICON_BACK, UI_BLUE, tr(STR_BACK));
 }
 
 static void draw_name_screen(void) {
@@ -562,10 +568,27 @@ static void handle_settings_touch(int px, int py) {
     } else if (ui_touch_hits(px, py, 13, 3)) {
         g_settings.lang = ((int)g_settings.lang + 1) % LANG_COUNT;
         lang = i18n_language((Lang)g_settings.lang);
-    } else if (ui_touch_hits(px, py, 18, 3)) {
-        settings_save();
-        state = ST_MENU;
-        draw_menu();
+    } else if (ui_touch_hits(px, py, 17, 3)) {
+        /* theme swatches: 16px squares on a 32px pitch starting at x=18 */
+        if (px >= 18 && px < 18 + UI_THEME_COUNT * 32) {
+            int t = (px - 18) / 32;
+            g_settings.theme = t;
+            ui_set_theme(t);
+        } else {
+            return;
+        }
+    } else if (ui_touch_hits(px, py, 21, 3)) {
+        if (settings_save()) {
+            saved_frames = 120;
+            state = ST_MENU;
+            draw_menu();
+            ui_use_top();
+            ui_print_at_c(14, 10, UI_BRIGHT_GREEN, tr(STR_SAVED));
+        } else {
+            /* stay here and show why nothing was written */
+            ui_use_top();
+            ui_print_at_c(16, 0, UI_BRIGHT_RED, tr(STR_SAVE_ERR));
+        }
         return;
     } else {
         return;
@@ -648,6 +671,7 @@ static void handle_menu_touch(int px, int py) {
         delete_mode = false;
         confirm_idx = -1;
         deleted_frames = 0;
+    saved_frames = 0;
         scan_files();
         state = ST_LIST;
         draw_list();
@@ -671,6 +695,7 @@ int main(void) {
     }
     settings_load();
     lang = i18n_language((Lang)g_settings.lang);
+    ui_set_theme(g_settings.theme);
     soundEnable();
 
     state = ST_MENU;
@@ -692,6 +717,9 @@ int main(void) {
                 draw_list();      /* clear the "Deleted!" flash */
             }
         }
+        if (state == ST_MENU && saved_frames > 0 && --saved_frames == 0) {
+            draw_menu();          /* clear the "Saved!" flash */
+        }
 
         /* retry reading the settings for a few seconds in case the SD
          * card was slow to mount at boot */
@@ -699,6 +727,7 @@ int main(void) {
             g_frames < 240 && (g_frames & 31u) == 0) {
             if (settings_load()) {
                 lang = i18n_language((Lang)g_settings.lang);
+                ui_set_theme(g_settings.theme);
                 draw_menu();
             }
         }

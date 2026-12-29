@@ -12,7 +12,7 @@ static void ui_button_style(int row, int height, int col_start, int col_end, int
                             UiColor icon_color, const char* label, int left_align,
                             int glass);
 
-#define THEME_BG RGB15(3, 3, 3)  /* mockup background #1E1E1E */
+#define THEME_BG_DEFAULT RGB15(3, 3, 3)  /* dark theme background */
 
 /* ---- bitmap glass buttons -------------------------------------------
  * Buttons are drawn as real per-pixel images on an 8bpp bitmap layer
@@ -197,27 +197,26 @@ static void icon_square(int x0, int y0, const u8* sh, int with_mic) {
             if (in_sheen(x, y, 6) && in_rrect(x, y, 0, 0, 16, 16, 5))
                 bmp_px8(x0 + x, y0 + y, GLASS_WHITE);
     if (!with_mic) return;
-    /* light microphone: white capsule shaded light blue at the bottom,
-     * dark blue grille lines, white bracket + stem + base */
+    /* classic vocal microphone: white capsule with dark grille lines,
+     * taper ring, stem, wider base */
     for (int y = 1; y <= 9; y++)                           /* capsule */
         for (int x = 5; x <= 10; x++)
             if (in_rrect(x, y, 5, 1, 6, 9, 3))
                 bmp_px8(x0 + x, y0 + y, (y <= 5) ? GLASS_WHITE : sh[1]);
     for (int gx = 5; gx <= 10; gx++) {                     /* grille lines */
-        bmp_px8(x0 + gx, y0 + 4, sh[10]);
-        bmp_px8(x0 + gx, y0 + 6, sh[10]);
+        bmp_px8(x0 + gx, y0 + 3, sh[10]);
+        bmp_px8(x0 + gx, y0 + 5, sh[10]);
+        bmp_px8(x0 + gx, y0 + 7, sh[10]);
     }
-    for (int y = 2; y <= 10; y++) {                        /* U-bracket */
-        bmp_px8(x0 + 4, y0 + y, GLASS_WHITE);
-        bmp_px8(x0 + 11, y0 + y, GLASS_WHITE);
-    }
-    for (int x = 5; x <= 10; x++)                          /* bracket bottom */
-        bmp_px8(x0 + x, y0 + 11, GLASS_WHITE);
+    for (int x = 5; x <= 10; x++)                          /* taper ring */
+        bmp_px8(x0 + x, y0 + 10, sh[1]);
+    for (int x = 6; x <= 9; x++)
+        bmp_px8(x0 + x, y0 + 11, sh[2]);
     for (int y = 12; y <= 13; y++) {                       /* stem */
         bmp_px8(x0 + 7, y0 + y, GLASS_WHITE);
         bmp_px8(x0 + 8, y0 + y, GLASS_WHITE);
     }
-    for (int x = 5; x <= 10; x++)                          /* base */
+    for (int x = 4; x <= 11; x++)                          /* base */
         bmp_px8(x0 + x, y0 + 14, GLASS_WHITE);
 }
 
@@ -519,6 +518,38 @@ void ui_glass_rect_at(int x, int y, int w, int h) {
     glass_rect(x, y, w, h);
 }
 
+/* draws the 7 theme swatches (16x16 rounded color squares) for the
+ * settings screen; 'current' gets a white selection ring */
+void ui_theme_squares(int x0, int y0, int current) {
+    /* representative palette slot per theme (-1/-2 = glass gradient
+     * extremes, otherwise a light icon hue slot) */
+    static const int slots[UI_THEME_COUNT] = {
+        -1, -2, 130, 82, 165, 162, 98
+    };
+    for (int i = 0; i < UI_THEME_COUNT; i++) {
+        int sx = x0 + i * 32;
+        u8 c;
+        if (slots[i] == -1) c = (u8)grad_slot(GLASS_STEPS - 1);
+        else if (slots[i] == -2) c = (u8)grad_slot(0);
+        else c = (u8)slots[i];
+        for (int y = 0; y < 16; y++)
+            for (int x = 0; x < 16; x++)
+                if (in_rrect(x, y, 0, 0, 16, 16, 4))
+                    bmp_px8(sx + x, y0 + y, c);
+        for (int y = 1; y <= 10; y++)               /* tiny sheen */
+            for (int x = 1; x <= 10; x++)
+                if (in_sheen(x, y, 4) && in_rrect(x, y, 0, 0, 16, 16, 4))
+                    bmp_px8(sx + x, y0 + y, GLASS_WHITE);
+        if (i == current) {                          /* selection ring */
+            for (int y = 0; y < 16; y++)
+                for (int x = 0; x < 16; x++)
+                    if (in_rrect(x, y, -1, -1, 18, 18, 5) &&
+                        !in_rrect(x, y, 0, 0, 16, 16, 4))
+                        bmp_px8(sx + x, y0 + y, GLASS_WHITE);
+        }
+    }
+}
+
 
 /* draws a glass panel (button background without label) on the current
  * screen — used for the settings rows */
@@ -527,9 +558,15 @@ void ui_glass_panel(int row, int height, int col_start, int col_end) {
                height * 8);
 }
 
+/* ---- color themes --------------------------------------------------- */
+
+static u16 cur_bg = THEME_BG_DEFAULT;
+static int glass_a[3] = { 6, 7, 8 };       /* gradient start (light rim) */
+static int glass_b[3] = { 3, 3, 3 };       /* gradient end (= background)*/
+
 /* entry 15 of each palette bank, banks 0..15 in ANSI code order
- * (30-37 -> 0-7, 40-47 -> 8-15, 39 -> 15) */
-static const u16 theme_text[16] = {
+ * (30-37 -> 0-7, 40-47 -> 8-15, 39 -> 15); refilled by ui_set_theme() */
+static u16 theme_text[16] = {
     RGB15(19, 24, 31),  /* 30  glass border (soft ice blue)   */
     RGB15(31, 10, 12),  /* 31  red                        */
     RGB15(8, 28, 14),   /* 32  green                      */
@@ -548,18 +585,83 @@ static const u16 theme_text[16] = {
     RGB15(29, 30, 31)   /* 39/47 bright white             */
 };
 
+/* accents for light/pastel backgrounds: dark text so everything stays
+ * readable, hues kept so buttons remain recognizable */
+static const u16 text_on_light[16] = {
+    RGB15(14, 16, 20),  /* 30  glass border                   */
+    RGB15(26, 6, 6),    /* 31  red                        */
+    RGB15(4, 20, 9),    /* 32  green                      */
+    RGB15(24, 19, 2),   /* 33  yellow                     */
+    RGB15(6, 10, 26),   /* 34  blue                       */
+    RGB15(22, 6, 21),   /* 35  magenta                    */
+    RGB15(2, 17, 21),   /* 36  cyan                       */
+    RGB15(9, 10, 13),   /* 37  white    -> soft dark      */
+    RGB15(15, 16, 19),  /* 40  dim gray                       */
+    RGB15(30, 2, 2),    /* 41  bright red                 */
+    RGB15(0, 24, 10),   /* 42  bright green               */
+    RGB15(26, 22, 0),   /* 43  bright yellow              */
+    RGB15(4, 9, 30),    /* 44  bright blue                */
+    RGB15(28, 2, 28),   /* 45  bright magenta             */
+    RGB15(0, 22, 26),   /* 46  bright cyan                */
+    RGB15(5, 6, 9)      /* 39/47 text color               */
+};
+
+typedef struct {
+    u16 bg;             /* screen background          */
+    int ga[3];          /* glass gradient start       */
+    int gb[3];          /* glass gradient end (= bg)  */
+} ThemeDef;
+
+static const ThemeDef theme_defs[UI_THEME_COUNT] = {
+    /* bg               ga             gb        */
+    { RGB15(3, 3, 3),   { 6, 7, 8 },   { 3, 3, 3 } },     /* dark         */
+    { RGB15(26, 28, 31), { 31, 31, 31 }, { 27, 29, 32 } }, /* light        */
+    { RGB15(21, 29, 23), { 29, 31, 30 }, { 22, 30, 24 } }, /* pastel green */
+    { RGB15(30, 22, 23), { 31, 27, 28 }, { 30, 23, 24 } }, /* pastel red   */
+    { RGB15(25, 22, 30), { 30, 28, 31 }, { 26, 23, 31 } }, /* pastel mauve */
+    { RGB15(30, 24, 27), { 31, 29, 31 }, { 30, 25, 28 } }, /* pastel pink  */
+    { RGB15(22, 26, 31), { 29, 31, 31 }, { 23, 27, 31 } }  /* pastel blue  */
+};
+
+static void apply_theme(u16* pal);
+
+void ui_set_theme(int t) {
+    if (t < 0 || t >= UI_THEME_COUNT) t = 0;
+    const ThemeDef* d = &theme_defs[t];
+    cur_bg = d->bg;
+    for (int i = 0; i < 3; i++) {
+        glass_a[i] = d->ga[i];
+        glass_b[i] = d->gb[i];
+    }
+    if (t == UI_THEME_DARK) {
+        static const u16 dark[16] = {
+            RGB15(19, 24, 31), RGB15(31, 10, 12), RGB15(8, 28, 14),
+            RGB15(31, 25, 6),  RGB15(12, 18, 31), RGB15(29, 12, 28),
+            RGB15(8, 25, 30),  RGB15(21, 23, 27), RGB15(14, 16, 20),
+            RGB15(31, 5, 5),   RGB15(10, 31, 18), RGB15(31, 31, 10),
+            RGB15(16, 22, 31), RGB15(31, 12, 31), RGB15(12, 31, 31),
+            RGB15(29, 30, 31)
+        };
+        for (int i = 0; i < 16; i++) theme_text[i] = dark[i];
+    } else {
+        for (int i = 0; i < 16; i++) theme_text[i] = text_on_light[i];
+    }
+    apply_theme(BG_PALETTE);
+    apply_theme(BG_PALETTE_SUB);
+}
+
 static void apply_theme(u16* pal) {
     for (int b = 0; b < 16; b++) {
-        pal[b * 16 + 0] = THEME_BG;
+        pal[b * 16 + 0] = cur_bg;
         pal[b * 16 + 15] = theme_text[b];
     }
-    /* glass: smooth 40-step gradient, light gray-blue top -> bottom that
-     * settles exactly at the background tone (never darker, so the button
-     * bottom never reads as a shadow), 1 pixel per color */
+    /* glass: smooth 40-step gradient from the light rim tone down to a
+     * bottom that settles exactly at the background tone (never darker,
+     * so the button bottom never reads as a shadow), 1 pixel per color */
     for (int i = 0; i < GLASS_STEPS; i++) {
-        int r = 6 - (3 * i) / (GLASS_STEPS - 1);
-        int g = 7 - (4 * i) / (GLASS_STEPS - 1);
-        int b = 8 - (4 * i) / (GLASS_STEPS - 1);
+        int r = glass_a[0] + ((glass_b[0] - glass_a[0]) * i) / (GLASS_STEPS - 1);
+        int g = glass_a[1] + ((glass_b[1] - glass_a[1]) * i) / (GLASS_STEPS - 1);
+        int b = glass_a[2] + ((glass_b[2] - glass_a[2]) * i) / (GLASS_STEPS - 1);
         pal[grad_slot(i)] = RGB15(r, g, b);
     }
     pal[GLASS_WHITE] = RGB15(31, 31, 31);

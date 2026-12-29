@@ -27,7 +27,10 @@ tous les boutons), 5 langues (Francais, English, Espanol, Italiano, Deutsch).
     QWERTZ selon la langue, touches en tuiles de verre avec dégradé,
     barre espace sous le clavier
     selon la langue, avec Maj / Effacer / Espace / OK / Annuler) ;
-  - **Langue** : Francais, English, Espanol, Italiano, Deutsch.
+  - **Langue** : Francais, English, Espanol, Italiano, Deutsch ;
+  - **Theme** : 7 couleurs (fonce, clair, vert/rouge/mauve/rose/bleu
+    pastel) — on change de theme en touchant le carre de la couleur
+    voulue, applique immediatement et sauvegarde.
 
 ## Limites a connaitre
 
