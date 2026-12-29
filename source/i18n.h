@@ -65,6 +65,8 @@ typedef enum {
     STR_THEME,
     STR_SAVED,
     STR_SAVE_ERR,
+    STR_SAVE_FOUND,
+    STR_SAVE_NONE,
     STR_COUNT
 } StrId;
 

@@ -58,7 +58,9 @@ static const Language languages[LANG_COUNT] = {
             "Supprime !",
             "Theme",
             "Enregistre !",
-            "Erreur : sauvegarde impossible"
+            "Erreur : sauvegarde impossible",
+            "Sauvegarde trouvee",
+            "Aucune sauvegarde trouvee"
         }
     },
     /* EN */
@@ -118,7 +120,9 @@ static const Language languages[LANG_COUNT] = {
             "Deleted!",
             "Theme",
             "Saved!",
-            "Error: could not save"
+            "Error: could not save",
+            "Save file found",
+            "No save file found"
         }
     },
     /* ES */
@@ -178,7 +182,9 @@ static const Language languages[LANG_COUNT] = {
             "Eliminado!",
             "Tema",
             "Guardado!",
-            "Error: no se pudo guardar"
+            "Error: no se pudo guardar",
+            "Ajustes guardados",
+            "Sin archivo de ajustes"
         }
     },
     /* IT */
@@ -238,7 +244,9 @@ static const Language languages[LANG_COUNT] = {
             "Eliminato!",
             "Tema",
             "Salvato!",
-            "Errore: salvataggio non riuscito"
+            "Errore: salvataggio non riuscito",
+            "Impostazioni trovate",
+            "Nessuna impostazione salvata"
         }
     },
     /* DE */
@@ -298,7 +306,9 @@ static const Language languages[LANG_COUNT] = {
             "Geloescht!",
             "Design",
             "Gespeichert!",
-            "Fehler: Speichern fehlgeschlagen"
+            "Fehler: Speichern fehlgeschlagen",
+            "Speicherung gefunden",
+            "Keine Speicherung gefunden"
         }
     }
 };

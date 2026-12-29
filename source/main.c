@@ -307,6 +307,10 @@ static void draw_settings(void) {
     ui_print_at_c(4, 0, UI_DIM, hint);
     ui_print_at_c(8, 0, UI_DIM, "record N.wav");
     ui_print_at_c(10, 0, UI_DIM, "8000 / 16000 / 22050 Hz");
+    /* boot diagnostic: tells whether the save file was read at startup */
+    ui_print_at_c(12, 0, settings_loaded() ? UI_BRIGHT_GREEN : UI_BRIGHT_RED,
+                  settings_loaded() ? tr(STR_SAVE_FOUND) : tr(STR_SAVE_NONE));
+    ui_print_at_c(20, 0, UI_DIM, SETTINGS_FILE);
 
     ui_use_bottom();
     ui_clear();
@@ -724,7 +728,7 @@ int main(void) {
         /* retry reading the settings for a few seconds in case the SD
          * card was slow to mount at boot */
         if (state == ST_MENU && sd_ok && !settings_loaded() &&
-            g_frames < 240 && (g_frames & 31u) == 0) {
+            g_frames < 1800 && (g_frames & 31u) == 0) {
             if (settings_load()) {
                 lang = i18n_language((Lang)g_settings.lang);
                 ui_set_theme(g_settings.theme);
