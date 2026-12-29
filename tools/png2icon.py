@@ -136,7 +136,7 @@ def downscale(w, h, pixels):
     return out
 
 
-def median_cut(pixels, max_colors=255):
+def median_cut(pixels, max_colors=15):
     colors = {}
     for p in pixels:
         colors[p] = colors.get(p, 0) + 1
