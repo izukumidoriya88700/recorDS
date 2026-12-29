@@ -278,3 +278,13 @@ tools/                    png2icon.py, make_font.py
 ```
 itch io link: https://haiko-midoriya.itch.io/recor-ds
 don't hesitate to say if there's some problems, or if you have questions or ideas ☺️
+maybe it's ai but it took me like 20 hours so i personnaly think it's not ai slop<img width="640" height="962" alt="Capture d&#39;écran 2026-12-29 023046" src="https://github.com/user-attachments/assets/ea3cc491-a27a-497b-b389-bd2437fd7824" />
+<img width="637" height="963" alt="Capture d&#39;écran 2026-12-29 023039" src="https://github.com/user-attachments/assets/ada9b83a-485d-4d46-9d32-b8be0ff6e51e" />
+<img width="636" height="958" alt="Capture d&#39;écran 2026-12-29 023014" src="https://github.com/user-attachments/assets/e9d13520-5dfd-409e-9001-2428127dd99c" />
+<img width="640" height="961" alt="Capture d&#39;écran 2026-12-29 022955" src="https://github.com/user-attachments/assets/bb7d15c5-b146-403f-abb7-a0b8082e88f8" />
+<img width="635" height="961" alt="Capture d&#39;écran 2026-12-29 022944" src="https://github.com/user-attachments/assets/72a79119-40a8-43be-bd81-12849f745474" />
+<img width="637" height="958" alt="Capture d&#39;écran 2026-12-29 022924" src="https://github.com/user-attachments/assets/9ca2ec54-e411-49be-a14a-201808df70c4" />
+<img width="635" height="963" alt="Capture d&#39;écran 2026-12-29 022538" src="https://github.com/user-attachments/assets/cd97884a-e538-4dd6-8a84-3b703ebff6b0" />
+<img width="637" height="966" alt="Capture d&#39;écran 2026-12-29 022512" src="https://github.com/user-attachments/assets/efb2194c-abc5-4d85-a141-d17d9482034c" />
+<img width="637" height="963" alt="Capture d&#39;écran 2026-12-29 022448" src="https://github.com/user-attachments/assets/a11fab26-33a3-44cc-95fa-e1a953d25769" />
+ 
