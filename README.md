@@ -1,70 +1,184 @@
 # recorDS
 
-Homebrew DS/DSi pour enregistrer de l'audio avec le micro de la console, ecouter
-ses enregistrements et regler l'application. Interface tactile sombre et
-moderne avec icones (point rouge animé pendant l'enregistrement, icônes sur
-tous les boutons), 5 langues (Francais, English, Espanol, Italiano, Deutsch).
+**recorDS** is a Nintendo DS / DSi homebrew application that turns your console
+into a portable audio recorder. It records sound from the DS microphone, plays
+back your recordings straight from the SD card (no matter how long they are),
+and offers a fully touch-driven interface in five languages — all wrapped in a
+dark, glossy *Frutiger Aero*-style UI with glass buttons, reflective icons and
+seven selectable color themes.
 
-## Fonctionnalites
+A prebuilt `recorDS.nds` is always available in this repository: the CI builds
+it on every commit and pushes it back to `main` automatically, so you never
+have to install a toolchain just to try the app.
 
-- **Enregistrer** : un bouton REC ; pendant l'enregistrement, boutons
-  **Pause/Reprendre** et **Arret**, avec chronometre et taille en direct.
-- **Enregistrements** : liste des fichiers du dossier `/recorDS/recordings`,
-  touchez un fichier pour l'ecouter (touchez a nouveau pour arreter),
-  pagination si la liste est longue. La lecture est **streamee depuis la
-  carte SD** : un enregistrement de plusieurs heures se ecoute en entier
-  (position `mm:ss / mm:ss` affichee en direct). Bouton **Supprimer** :
-  mode suppression avec confirmation avant d'effacer un fichier.
-- **Interface** : boutons et panneaux en verre (degrades 1 pixel par
-  couleur, reflets), icones brillantes style Frutiger Aero dessinees en
-  bitmap (boule d'enregistrement, micro, engrenage, note, hp, crayon,
-  bulle, poubelle...), icone de lancement aerographee.
-- **Parametres** (sauvegardes dans `/recorDS/data/settings.cfg`) :
-  - **Format** : WAV 8 bits ou WAV 16 bits ;
-  - **Qualite** : bas (8000 Hz), moyen (16000 Hz), haut (22050 Hz) ;
-  - **Nom par defaut** : `record N` automatique (compteur persistant), ou
-    demande du nom en fin d'enregistrement (clavier tactile AZERTY/QWERTY/
-    QWERTZ selon la langue, touches en tuiles de verre avec dégradé,
-    barre espace sous le clavier
-    selon la langue, avec Maj / Effacer / Espace / OK / Annuler) ;
-  - **Langue** : Francais, English, Espanol, Italiano, Deutsch ;
-  - **Theme** : 7 couleurs (fonce, clair, vert, rouge, mauve, rose,
-    bleu) — on change de theme en touchant le carre de la couleur
-    voulue, applique immediatement et sauvegarde.
+---
 
-## Limites a connaitre
+## Table of contents
 
-- Les enregistrements sont des **WAV PCM mono**. La DS ne dispose pas de la
-  puissance CPU (ni de la memoire) necessaire pour encoder du MP3 ou du
-  M4A/AAC en temps reel. Convertissez sur PC si besoin :
-  `ffmpeg -i "record 1.wav" -b:a 192k "record 1.mp3"`
-- La qualite "haut" (22050 Hz) est la limite raisonnable du micro de la DS.
-- La police console de libnds est ASCII : les textes n'utilisent pas
-  d'accents.
+1. [Features](#features)
+2. [The screens](#the-screens)
+3. [Color themes](#color-themes)
+4. [Languages](#languages)
+5. [Settings and save file](#settings-and-save-file)
+6. [How it works under the hood](#how-it-works-under-the-hood)
+7. [Building from source](#building-from-source)
+8. [Installing on hardware](#installing-on-hardware)
+9. [Running in an emulator](#running-in-an-emulator)
+10. [Known limitations](#known-limitations)
+11. [Development: tests and tools](#development-tests-and-tools)
+12. [Project structure](#project-structure)
 
-## Interface
+---
 
-- Theme sombre : fond bleu-nuit, textes clairs, accents colores (rouge pour
-  l'enregistrement, vert pour la lecture, jaune pour la pause...).
-- Boutons avec coins arrondis (glyphes dedies dans la police, pas d'ASCII).
-- Effet verre sur les boutons principaux, calque sur la maquette photo :
-  dessines en vraies images bitmap (couche BG2 8bpp derriere la console),
-  fond gris sombre subtil plus clair vers le bas, liseré gris lumineux,
-  coins arrondis. Les textes restent affiches par la console par-dessus,
-  donc ils suivent la langue choisie.
-- Icones glossy dessinees en bitmap 16x16 avec reflet blanc et degrade :
-  bille rouge brillante (enregistrer / REC), carre bleu avec micro blanc
-  (enregistrements), engrenage bleu (parametres), barres pause jaunes,
-  triangle lecture vert, carre stop rouge.
-- Infos carte SD sur l'ecran du haut : espace total/libre et duree maximale d'enregistrement selon le stockage restant.
-- Icones dessinees dans la police console (8x8) : point rouge (rec), carre
-  (stop), barres (pause), triangle (lecture), engrenage, note de musique,
-  fleches, croix, coche, crayon, bulle, haut-parleur. Le point rouge clignote
-  pendant l'enregistrement.
-- L'icone du menu DS (`icon.bmp`, 32x32) est generee a partir d'une image
-  fournie via `tools/png2icon.py`.
+## Features
 
-## Compilation (devkitPro / devkitARM)
+- **One-tap recording** — a big glossy `REC` button starts recording with the
+  DS microphone. While recording you get **Pause / Resume** and **Stop**
+  buttons, a live timer, the current file size, a blinking red indicator and a
+  **live spectrum analyzer**.
+- **Unlimited-length recordings** — audio is streamed to the SD card in small
+  chunks as it is captured, so recordings are only limited by your free
+  storage (the top screen shows the **maximum recording duration** based on
+  the space left). Two hours and beyond work fine.
+- **Crash-safe files** — the WAV header of the file being written is updated
+  at every chunk flush, so even if the console is switched off mid-recording
+  the file stays a valid, playable WAV containing everything captured so far.
+- **Streaming playback** — recordings are *not* loaded into RAM. Playback
+  streams samples from the SD card through a ring buffer, so a recording of
+  any length can be listened to end to end, with the live position
+  (`mm:ss / mm:ss`) shown on screen.
+- **Recordings manager** — a paginated list of everything in
+  `/recorDS/recordings`; tap a file to play it (tap again to stop), with a
+  dedicated **delete mode** (trash icon → confirmation before anything is
+  erased).
+- **File naming** — either automatic (`record 1`, `record 2`, … with a
+  persistent counter) or a **touch keyboard** pops up at the end of each
+  recording so you can name the file yourself.
+- **Adaptive keyboard layouts** — the on-screen keyboard follows the selected
+  language: **AZERTY** for French, **QWERTZ** for German, **QWERTY** for
+  English, Spanish and Italian. Every key is its own little glass tile with a
+  gradient; the space bar sits below the keyboard, and Shift / Delete / OK /
+  Cancel are styled like everything else.
+- **5 languages** — French, English, Spanish, Italian, German. Every string in
+  the app is translated, and switching language retranslates the whole UI
+  instantly.
+- **7 color themes** — dark (default), light, pastel green, red, mauve, pink
+  and blue. Switch theme by tapping the color swatch you want; the change
+  applies immediately and is saved.
+- **SD card dashboard** — the top screen shows total and free storage, and the
+  maximum recording duration at the current quality.
+- **Live spectrum analyzer** — while recording, 26 frequency bars (80 Hz to
+  7 kHz) dance in real time on the top screen: green at the bottom, yellow in
+  the middle, red on top.
+
+## The screens
+
+The DS bottom screen is the touch screen; the top screen is a status/display
+panel. Everything is reachable from the main menu:
+
+| Screen | What you do there |
+|---|---|
+| **Menu** | Four large glass buttons: *Record*, *Recordings*, *Settings*, *Exit*. The top screen shows the app title, SD storage info and the maximum possible recording duration. |
+| **Record** | Idle: a big `REC` button and a *Back* button. Recording: *Pause/Resume* and *Stop* glass buttons. Top screen: blinking red dot, timer, file size, SD info and the live **spectrum analyzer** (26 bars, bottom-left area). |
+| **Name entry** | After a recording (if *ask every time* naming is enabled): a full glass-tile touch keyboard with the selected layout, live text preview, OK / Cancel. |
+| **Recordings** | Top screen: number of recordings, playback status and position. Bottom screen: the list (3 entries per page, paginated with arrow buttons), a *Back* button and either *Delete* (trash, red) or — in delete mode — *Cancel*, with a confirmation dialog before deletion. |
+| **Settings** | Panels for **Format**, **Quality**, **Default name**, **Language** and **Theme** (tappable color swatches), plus a *Back* button. The top screen shows the app name, the settings file location and whether the save file was found at startup. |
+
+## Color themes
+
+Seven themes are available in *Settings → Theme*: **dark**, **light**,
+**green**, **red**, **mauve**, **pink** and **blue** (the colored ones are
+darker, pastel-style variations matched to their swatch). Tapping a swatch
+applies the theme instantly — backgrounds, glass gradients, button tints and
+text accents all change together, with per-theme text colors chosen for
+readability (including darker text on the light theme).
+
+## Languages
+
+French, English, Spanish, Italian and German. The language also selects the
+keyboard layout (AZERTY / QWERTY / QWERTZ). All UI strings live in
+`source/i18n.c`, and a host test verifies that every language table contains
+every string id.
+
+## Settings and save file
+
+Settings are stored on the SD card in
+**`/recorDS/data/settings.cfg`** (created on first launch; an older
+`/recorDS/settings.cfg` is still read as a fallback). The file is plain text:
+
+```
+format=1
+quality=1
+naming=0
+lang=0
+theme=0
+counter=2
+```
+
+| Key | Meaning | Values |
+|---|---|---|
+| `format` | WAV sample format | `0` = 8-bit, `1` = 16-bit |
+| `quality` | Sample rate | `0` = 8 000 Hz, `1` = 16 000 Hz, `2` = 22 050 Hz |
+| `naming` | File naming | `0` = automatic `record N`, `1` = ask every time |
+| `lang` | UI language | `0` = FR, `1` = EN, `2` = ES, `3` = IT, `4` = DE |
+| `theme` | Color theme | `0` = dark, `1` = light, `2`–`6` = green / red / mauve / pink / blue |
+| `counter` | Auto-naming counter | next number used by `record N` |
+
+Saves are written defensively: the file is written to a temporary name, the
+destination is removed, the rename is performed (with a byte-copy fallback for
+systems where renaming over an existing file fails), and the result is read
+back and verified. Settings are saved when leaving the settings screen, at the
+end of each recording and when quitting the app.
+
+> **Tip (TWiLightMenu / nds-bootstrap):** the launcher keeps SD writes in a
+> cache and only commits them when the game returns to the menu. Exit recorDS
+> with **Quit** *before* switching the console off, otherwise your latest
+> settings (and recordings) may not reach the SD card.
+
+## How it works under the hood
+
+**Recording pipeline.** The microphone is driven by libnds' DMA-based
+`soundMicRecord` double buffering. A mic IRQ callback copies each fresh buffer
+into one of two 8 KB staging buffers (invalidating the data cache first, since
+the ARM7 DMA wrote it); each VBlank the main loop hands any completed staging
+buffer to libfat and streams it to the WAV file, then patches the RIFF/data
+sizes in the header. Because staging and flushing overlap, no audio is lost
+while the SD card is busy.
+
+**Playback pipeline.** A recording is played through a single looping hardware
+channel over a 64 KB ring buffer. `player_poll()` runs every VBlank: a timer
+tracks exactly how many samples the ARM7 has consumed, and buffer regions well
+behind the play head are refilled from the SD card and flushed from the CPU
+cache (`DC_FlushRange`) so the ARM7 DMA always reads fresh data. This removes
+the chunk-boundary clicks and dropouts a kill/restart approach suffers from,
+and tolerates roughly a second of SD latency.
+
+**Spectrum analyzer.** The latest 256 microphone samples are kept in a ring.
+Every other frame, 26 band energies are computed with fixed-point Goertzel
+filters (logarithmically spaced 80 Hz → 7 kHz, precomputed coefficients for
+each of the three sample rates). A silence gate plus a per-band noise floor
+keep the display calm when nothing is happening, bars fall slowly and rise
+instantly for a smooth look, and a small green baseline keeps all 26 bars
+visible while recording.
+
+**Interface engine.** Both engines run in 2D bitmap mode: the console text
+layer (custom font) sits on BG0, and an 8-bit bitmap layer on BG2 draws the
+glass panels and glossy 16×16 icons *behind* the text. Glass gradients are
+computed at one color per pixel line (40 steps) with a highlight, so buttons
+have real depth instead of dithered approximations. The theme system
+recomputes all 16 text-palette banks (background + accent entries) and the
+glass gradient endpoints from a per-theme definition table.
+
+**Custom font with icons.** `tools/make_font.py` takes the stock libnds
+console font and installs 8×8 icon glyphs (record dot, stop square, pause
+bars, play triangle, gear, note, speaker, arrows, check, trash, glass tiles,
+spectrum block…) at unused control codepoints, so icons can be printed like
+regular characters and tinted with any of the 256 palette colors.
+
+## Building from source
+
+You need [devkitPro](https://devkitpro.org/) with the `devkitARM` toolchain
+and libnds 1.8.x:
 
 ```bash
 export DEVKITPRO=/opt/devkitpro
@@ -72,48 +186,93 @@ export DEVKITARM=$DEVKITPRO/devkitARM
 make
 ```
 
-Produit `recorDS.nds`.
+This produces `recorDS.nds`. The libfat filesystem library is linked
+automatically (`-lfilesystem -lfat -lnds9`), and `icon.bmp` (the DS menu icon)
+is embedded by the makefile.
 
-## Installation
+### Continuous integration
 
-- **Linker (mode DS)** : copiez `recorDS.nds` sur la carte SD du linker
-  (l'acces SD passe par DLDI).
-- **DSi** : avec Unlaunch ou hiyaCFW, lancez `recorDS.nds` depuis la SD ; la
-  SD interne est accessible nativement en mode DSi.
-- Les enregistrements sont ecrits dans `/recorDS/recordings` de la carte SD.
+`.github/workflows/build.yml` runs on every push:
 
-## Tests (sans devkitARM)
+- **host-tests** — builds and runs the PC test suite against a mock libnds;
+- **build** — compiles the `.nds` inside the official `devkitpro/devkitarm`
+  container;
+- **publish-nds** — on `main` only, downloads the fresh artifact and, if it
+  differs from the committed one, commits the rebuilt `recorDS.nds` back to
+  the repository. `main` therefore always contains a current, ready-to-copy
+  build.
 
-Les modules logiques (enregistreur WAV, lecteur, parametres, i18n, clavier)
-sont testes sur PC avec un mock de libnds :
+## Installing on hardware
+
+- **DS with a flashcard** — copy `recorDS.nds` anywhere on the flashcard's SD
+  card and launch it from your kernel. SD access goes through DLDI.
+- **DSi / 3DS** — with TWiLightMenu (or Unlaunch / hiyaCFW), copy
+  `recorDS.nds` to the SD card and launch it. The internal SD card is
+  accessible natively.
+- All data lives under `/recorDS/` on the SD card (`/recorDS/data` for
+  settings, `/recorDS/recordings` for audio files). The folders are created
+  automatically on first launch.
+
+## Running in an emulator
+
+melonDS can run recorDS with a "virtual SD card":
+
+1. `Config → Emu settings → DLDI` tab, enable the DLDI SD card and select
+   **SD card folder** pointing at an empty folder on your PC;
+2. open `recorDS.nds` — melonDS patches DLDI automatically, so libfat sees
+   that folder as the SD card and the app creates `/recorDS` inside it;
+3. for the microphone (and the spectrum analyzer!), set
+   `Config → Audio settings → Microphone input` to *Microphone*, *WAV file*
+   or *White noise*.
+
+## Known limitations
+
+- Recordings are **mono WAV (PCM)**. The DS CPU and memory cannot encode MP3
+  or AAC in real time; convert on a PC afterwards if needed:
+  `ffmpeg -i "record 1.wav" -b:a 192k "record 1.mp3"`.
+- 22 050 Hz is about the practical ceiling of the DS microphone.
+- The console font is ASCII-only, so UI texts contain no accented characters
+  (French strings are written without accents on purpose).
+
+## Development: tests and tools
+
+The logic modules (recorder, player, settings, i18n, keyboard) are covered by
+a PC test suite that compiles them against a mock of the small libnds surface
+they use — no devkitARM required:
 
 ```bash
-make -f tests/host/Makefile test
-make -f tests/host/Makefile check   # verification syntaxique de ui.c/main.c
+make -f tests/host/Makefile test   # ~470 checks: WAV round-trip, streaming
+                                   # playback, settings, i18n completeness,
+                                   # keyboard layouts, spectrum analyzer…
+make -f tests/host/Makefile check  # syntax-only check of ui.c / main.c
 ```
 
-## Outils
+Helper scripts (pure Python 3 standard library):
 
-- `tools/png2icon.py` : convertit une PNG en `icon.bmp` (32x32, 8bpp,
-  BMP devkitARM, palette median-cut) — `python3 tools/png2icon.py img.png icon.bmp`.
-- `tools/make_font.py` : regenere `source/app_font_data.h` (police console
-  libnds + glyphes d'icones) depuis un checkout libnds —
-  `python3 tools/make_font.py <libnds>/source/arm9/default_font.bin source/app_font_data.h`.
+- `tools/png2icon.py` — converts any PNG into the DS menu icon
+  `icon.bmp` (32×32, 8bpp BMP, median-cut palette, alpha-aware box downscale):
+  `python3 tools/png2icon.py image.png icon.bmp`
+- `tools/make_font.py` — regenerates `source/app_font_data.h` (libnds console
+  font + icon glyphs) from a libnds checkout:
+  `python3 tools/make_font.py <libnds>/source/arm9/default_font.bin source/app_font_data.h`
 
-## Structure
+## Project structure
 
 ```
-Makefile              build devkitARM (cible recorDS.nds)
-icon.bmp              icone 32x32 8bpp du menu DS
-source/main.c         machine a etats et ecrans tactiles
-source/recorder.c     micro -> WAV streame (double buffer + flush SD)
-source/player.c       lecture WAV en streaming (double buffer SD, duree illimitee)
-source/settings.c     parametres persistants
-source/i18n.c         textes en 5 langues
-source/keyboard.c     claviers AZERTY / QWERTY / QWERTZ
-source/ui.c           theme sombre, consoles haut/bas, boutons tactiles
-source/font_icons.h   codes des glyphes d'icones
-source/app_font_data.h police console + icones (genere par tools/make_font.py)
-tests/host/           tests hote (mock libnds)
-tools/                png2icon.py, make_font.py
+Makefile                  devkitARM build (produces recorDS.nds)
+icon.bmp                  32x32 8bpp DS menu icon (generated)
+recorDS.nds               latest build, auto-committed by CI
+source/main.c             state machine, screens and touch handlers
+source/recorder.c         mic -> streaming WAV recorder + spectrum analyzer
+source/player.c           streaming WAV player (64 KB ring buffer)
+source/settings.c         persistent settings (tmp/write/rename/verify)
+source/i18n.c             all UI strings, 5 languages
+source/keyboard.c         AZERTY / QWERTY / QWERTZ touch keyboards
+source/ui.c               themes, consoles, glass panels, glossy icons
+source/ui.h               public UI API, theme enum, colors
+source/font_icons.h       icon glyph codepoints
+source/app_font_data.h    console font + icons (generated)
+tests/host/               PC test suite (mock libnds) + Makefile
+tools/                    png2icon.py, make_font.py
+.github/workflows/        CI: host tests, build, publish-nds
 ```
