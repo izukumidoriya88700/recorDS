@@ -31,6 +31,7 @@ static void ui_button_style(int row, int height, int col_start, int col_end, int
  * buttons (1px per color = soft gradient). Light top -> dark bottom. */
 #define GLASS_STEPS 40
 #define GLASS_WHITE 145 /* specular white (icons, bank 9)           */
+#define SWATCH_DARK 150 /* fixed near-black slot for the dark swatch */
 
 /* palette slot of gradient step i (skips console-reserved entries 47/48) */
 static u8 grad_slot(int i) {
@@ -521,17 +522,15 @@ void ui_glass_rect_at(int x, int y, int w, int h) {
 /* draws the 7 theme swatches (16x16 rounded color squares) for the
  * settings screen; 'current' gets a white selection ring */
 void ui_theme_squares(int x0, int y0, int current) {
-    /* representative palette slot per theme (-1/-2 = glass gradient
-     * extremes, otherwise a light icon hue slot) */
+    /* representative palette slot per theme: the first two use fixed
+     * slots so they never change with the active theme, the colored
+     * themes use mid icon-hue slots matching their background */
     static const int slots[UI_THEME_COUNT] = {
-        -1, -2, 130, 82, 165, 162, 98
+        SWATCH_DARK, GLASS_WHITE, 133, 85, 167, 162, 101
     };
     for (int i = 0; i < UI_THEME_COUNT; i++) {
         int sx = x0 + i * 32;
-        u8 c;
-        if (slots[i] == -1) c = (u8)grad_slot(GLASS_STEPS - 1);
-        else if (slots[i] == -2) c = (u8)grad_slot(0);
-        else c = (u8)slots[i];
+        u8 c = (u8)slots[i];
         for (int y = 0; y < 16; y++)
             for (int x = 0; x < 16; x++)
                 if (in_rrect(x, y, 0, 0, 16, 16, 4))
@@ -614,13 +613,13 @@ typedef struct {
 
 static const ThemeDef theme_defs[UI_THEME_COUNT] = {
     /* bg               ga             gb        */
-    { RGB15(3, 3, 3),   { 6, 7, 8 },   { 3, 3, 3 } },     /* dark         */
+    { RGB15(3, 3, 3),   { 6, 7, 8 },   { 3, 3, 3 } },   /* dark         */
     { RGB15(26, 28, 31), { 31, 31, 31 }, { 27, 29, 32 } }, /* light        */
-    { RGB15(21, 29, 23), { 29, 31, 30 }, { 22, 30, 24 } }, /* pastel green */
-    { RGB15(30, 22, 23), { 31, 27, 28 }, { 30, 23, 24 } }, /* pastel red   */
-    { RGB15(25, 22, 30), { 30, 28, 31 }, { 26, 23, 31 } }, /* pastel mauve */
-    { RGB15(30, 24, 27), { 31, 29, 31 }, { 30, 25, 28 } }, /* pastel pink  */
-    { RGB15(22, 26, 31), { 29, 31, 31 }, { 23, 27, 31 } }  /* pastel blue  */
+    { RGB15(4, 16, 9),  { 12, 25, 15 }, { 5, 17, 10 } }, /* green theme  */
+    { RGB15(20, 4, 5),  { 28, 12, 13 }, { 20, 5, 6 } },  /* red theme    */
+    { RGB15(14, 8, 20), { 23, 16, 28 }, { 15, 9, 21 } },  /* mauve theme  */
+    { RGB15(20, 8, 14), { 28, 16, 22 }, { 20, 9, 15 } },  /* pink theme   */
+    { RGB15(6, 10, 20), { 14, 19, 28 }, { 7, 11, 21 } }   /* blue theme   */
 };
 
 static void apply_theme(u16* pal);
@@ -633,7 +632,9 @@ void ui_set_theme(int t) {
         glass_a[i] = d->ga[i];
         glass_b[i] = d->gb[i];
     }
-    if (t == UI_THEME_DARK) {
+    if (t == UI_THEME_LIGHT) {
+        for (int i = 0; i < 16; i++) theme_text[i] = text_on_light[i];
+    } else {
         static const u16 dark[16] = {
             RGB15(19, 24, 31), RGB15(31, 10, 12), RGB15(8, 28, 14),
             RGB15(31, 25, 6),  RGB15(12, 18, 31), RGB15(29, 12, 28),
@@ -643,8 +644,6 @@ void ui_set_theme(int t) {
             RGB15(29, 30, 31)
         };
         for (int i = 0; i < 16; i++) theme_text[i] = dark[i];
-    } else {
-        for (int i = 0; i < 16; i++) theme_text[i] = text_on_light[i];
     }
     apply_theme(BG_PALETTE);
     apply_theme(BG_PALETTE_SUB);
@@ -655,6 +654,7 @@ static void apply_theme(u16* pal) {
         pal[b * 16 + 0] = cur_bg;
         pal[b * 16 + 15] = theme_text[b];
     }
+    pal[SWATCH_DARK] = RGB15(3, 3, 3);  /* fixed, theme-independent */
     /* glass: smooth 40-step gradient from the light rim tone down to a
      * bottom that settles exactly at the background tone (never darker,
      * so the button bottom never reads as a shadow), 1 pixel per color */
