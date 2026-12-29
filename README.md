@@ -62,8 +62,8 @@ have to install a toolchain just to try the app.
 - **5 languages** — French, English, Spanish, Italian, German. Every string in
   the app is translated, and switching language retranslates the whole UI
   instantly.
-- **7 color themes** — dark (default), light, pastel green, red, mauve, pink
-  and blue. Switch theme by tapping the color swatch you want; the change
+- **7 color themes** — ⬛ dark (default), ⬜ light, 🟩 pastel green, 🟥 red, 🟪 mauve, 🟥 pink, 🟦blue.
+  Switch theme by tapping the color swatch you want; the change
   applies immediately and is saved.
 - **SD card dashboard** — the top screen shows total and free storage, and the
   maximum recording duration at the current quality.
@@ -276,3 +276,5 @@ tests/host/               PC test suite (mock libnds) + Makefile
 tools/                    png2icon.py, make_font.py
 .github/workflows/        CI: host tests, build, publish-nds
 ```
+itch io link: https://haiko-midoriya.itch.io/recor-ds
+don't hesitate to say if there's some problems, or if you have questions or ideas ☺️
