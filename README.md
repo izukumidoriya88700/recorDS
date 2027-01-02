@@ -1,10 +1,5 @@
 
 tell us more about what you think of the app!
-## ⭐ Avis des utilisateurs
-
-[![Lire les avis](https://shields.io⭐_Voir_les_avis-Mur_des_utilisateurs-gold?style=for-the-badge)](https://lien-vers-votre-mur-senja)
-[![Laisser un avis](https://shields.io✍️_give_an_advice-green?style=for-the-badge)](https://senja.io/p/github-KRc/r/Tzm11F)
-
 
 <a href="https://www.indieappcircle.com/apps/j5752d9gv3nxw2eqbbhxj3q9gx8n0js6?utm_source=badge&ref=e8zx7t" target="_blank" rel="noopener"><img src="https://www.indieappcircle.com/badge/j5752d9gv3nxw2eqbbhxj3q9gx8n0js6.svg?theme=dark" alt="Give us feedback on IndieAppCircle" width="216" height="54" style="border:0" /></a>
 
